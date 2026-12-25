@@ -31,6 +31,8 @@ staging  ──●──●────●────●────●──�
 runs it unchanged: the lockfile matches, lint and format, types, tests, every
 record under `data/` validates, `schemas/` matches the models, and the freeze
 record is well formed. CI's `lint-actions` job checks the workflows themselves.
+The `codeql` workflow scans the Python package and the workflows on every pull
+request and push to either branch, and once a week.
 
 Dependencies are locked in `uv.lock` and CI installs with `uv sync --locked`,
 so a check runs against the versions the lockfile names.
