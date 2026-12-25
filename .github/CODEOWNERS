@@ -1,0 +1,23 @@
+# Paths whose changes wait for the maintainer's review, even into `staging`.
+# AGENTS.md says why each class is here; keep the two in step.
+
+# What a workflow may do and with which credentials.
+/.github/ @modelmirror
+
+# The security posture.
+/SECURITY.md @modelmirror
+
+# The gate that decides what merges.
+/scripts/gate.sh @modelmirror
+
+# What is forecast with, asked and spent: models, prompts and spend caps.
+/config/ @modelmirror
+/prompts/ @modelmirror
+
+# The pre-registration record.
+/docs/freeze-record.md @modelmirror
+
+# What instructs a session, and the reviewers that check its work.
+AGENTS.md @modelmirror
+CLAUDE.md @modelmirror
+.claude/ @modelmirror

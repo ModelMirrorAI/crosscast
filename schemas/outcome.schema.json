@@ -1,0 +1,60 @@
+{
+  "$defs": {
+    "Resolution": {
+      "enum": [
+        "yes",
+        "no",
+        "annulled"
+      ],
+      "title": "Resolution",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "How a question resolved.",
+  "properties": {
+    "schema_version": {
+      "const": 0,
+      "default": 0,
+      "description": "Version of this record's shape; 0 is the draft.",
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "question_id": {
+      "description": "The question this outcome resolves.",
+      "pattern": "^q-[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "title": "Question Id",
+      "type": "string"
+    },
+    "resolution": {
+      "$ref": "#/$defs/Resolution",
+      "description": "The outcome; annulled questions are not scored."
+    },
+    "resolved_at": {
+      "description": "When the outcome was recorded.",
+      "format": "date-time",
+      "title": "Resolved At",
+      "type": "string"
+    },
+    "source_url": {
+      "description": "The page the outcome was read from.",
+      "minLength": 1,
+      "title": "Source Url",
+      "type": "string"
+    },
+    "reviewed": {
+      "description": "True when a person confirmed the outcome; false when it resolved from data.",
+      "title": "Reviewed",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "question_id",
+    "resolution",
+    "resolved_at",
+    "source_url",
+    "reviewed"
+  ],
+  "title": "Outcome",
+  "type": "object"
+}

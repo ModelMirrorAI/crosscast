@@ -1,0 +1,125 @@
+{
+  "$defs": {
+    "Domain": {
+      "enum": [
+        "economy-markets",
+        "geopolitics-elections",
+        "law-courts",
+        "science-health-tech"
+      ],
+      "title": "Domain",
+      "type": "string"
+    },
+    "Horizon": {
+      "enum": [
+        "short",
+        "medium",
+        "long",
+        "very-long"
+      ],
+      "title": "Horizon",
+      "type": "string"
+    },
+    "Sourcing": {
+      "enum": [
+        "templated",
+        "market",
+        "bespoke"
+      ],
+      "title": "Sourcing",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One binary question, as it stood when its round opened.",
+  "properties": {
+    "schema_version": {
+      "const": 0,
+      "default": 0,
+      "description": "Version of this record's shape; 0 is the draft.",
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "question_id": {
+      "description": "Stable id; also the question's directory name.",
+      "pattern": "^q-[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "title": "Question Id",
+      "type": "string"
+    },
+    "round_id": {
+      "description": "The round the question opened in.",
+      "pattern": "^r-\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Round Id",
+      "type": "string"
+    },
+    "domain": {
+      "$ref": "#/$defs/Domain",
+      "description": "The domain the question is scored under."
+    },
+    "sourcing": {
+      "$ref": "#/$defs/Sourcing",
+      "description": "How the question was produced."
+    },
+    "horizon": {
+      "$ref": "#/$defs/Horizon",
+      "description": "Time to resolution, which sets the re-forecast cadence."
+    },
+    "text": {
+      "description": "The question as every forecaster receives it.",
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    },
+    "resolution_criteria": {
+      "description": "What makes the answer yes, written before the round opens.",
+      "minLength": 1,
+      "title": "Resolution Criteria",
+      "type": "string"
+    },
+    "resolution_source": {
+      "description": "Where the outcome will be read from.",
+      "minLength": 1,
+      "title": "Resolution Source",
+      "type": "string"
+    },
+    "opens_at": {
+      "description": "When forecasting on the question opened.",
+      "format": "date-time",
+      "title": "Opens At",
+      "type": "string"
+    },
+    "resolves_by": {
+      "description": "The date by which the outcome is due.",
+      "format": "date",
+      "title": "Resolves By",
+      "type": "string"
+    },
+    "event_group": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Shared by questions on one underlying event, to cap correlated questions.",
+      "title": "Event Group"
+    }
+  },
+  "required": [
+    "question_id",
+    "round_id",
+    "domain",
+    "sourcing",
+    "horizon",
+    "text",
+    "resolution_criteria",
+    "resolution_source",
+    "opens_at",
+    "resolves_by"
+  ],
+  "title": "Question",
+  "type": "object"
+}
