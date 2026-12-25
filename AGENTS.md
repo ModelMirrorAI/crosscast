@@ -78,6 +78,13 @@ record through.
 - **You cannot start a workflow.** Dispatching, re-running and environment
   administration are the maintainer's. Compose the exact command, put it in
   the PR description, and carry on with what does not depend on it.
+- **File what you find.** A problem outside your task (a stale doc, a rule
+  that misled you, a missing check, access the work needed) becomes an issue
+  through the feedback form, one problem per issue, and you carry on. Do not
+  widen your PR to fix it and do not leave it unsaid. A label starts nothing:
+  no workflow runs because an issue was opened or labelled.
+  [docs/work-cycle.md](docs/work-cycle.md) says how issues are swept, ranked
+  and picked; know which step of that cycle your task is.
 - **Independent of fedcourtsai.** That project's design ideas may inform this
   one; its code, questions and case lists are never copied here.
 

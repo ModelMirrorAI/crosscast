@@ -1,0 +1,33 @@
+name: "Feedback from a session"
+description: "A problem or gap a working session met outside its own task."
+title: "feedback: <short summary>"
+labels: ["agent-feedback", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For whoever was doing other work and met something that slowed it, misled
+        it or looked wrong: a stale doc, a rule that did not fit the case, a
+        missing check, a tool or access the task needed. One problem per issue.
+        File it and carry on; the sweep decides what happens next.
+  - type: textarea
+    id: met
+    attributes:
+      label: "What you met"
+      description: "The file, rule, command or record, and what was wrong or missing."
+    validations:
+      required: true
+  - type: textarea
+    id: cost
+    attributes:
+      label: "What it cost"
+      description: "What you did instead, and what could have gone wrong."
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: "Suggested change"
+      description: "Optional. The smallest change that would have prevented it."
+    validations:
+      required: false
