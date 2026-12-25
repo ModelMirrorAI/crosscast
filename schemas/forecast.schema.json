@@ -1,0 +1,134 @@
+{
+  "$defs": {
+    "Setup": {
+      "enum": [
+        "native",
+        "tools-off",
+        "host-search",
+        "reference-harness",
+        "service"
+      ],
+      "title": "Setup",
+      "type": "string"
+    },
+    "Status": {
+      "enum": [
+        "ok",
+        "failed",
+        "refused"
+      ],
+      "title": "Status",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One forecaster's answer to one question in one round.\n\nThe harness writes every field. ``probability``, ``summary`` and\n``key_factors`` are parsed from the forecaster's final answer; the rest\ncomes from the run itself, never from the forecaster's word.",
+  "properties": {
+    "schema_version": {
+      "const": 0,
+      "default": 0,
+      "description": "Version of this record's shape; 0 is the draft.",
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "question_id": {
+      "description": "The question forecast.",
+      "pattern": "^q-[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "title": "Question Id",
+      "type": "string"
+    },
+    "round_id": {
+      "description": "The round the forecast was made in; a later round marks a re-forecast.",
+      "pattern": "^r-\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Round Id",
+      "type": "string"
+    },
+    "forecaster": {
+      "description": "The leaderboard row: a model line or service.",
+      "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$",
+      "title": "Forecaster",
+      "type": "string"
+    },
+    "model_version": {
+      "description": "The exact pinned version that answered.",
+      "minLength": 1,
+      "title": "Model Version",
+      "type": "string"
+    },
+    "setup": {
+      "$ref": "#/$defs/Setup",
+      "description": "The tools the forecaster ran with."
+    },
+    "status": {
+      "$ref": "#/$defs/Status",
+      "description": "Whether a usable answer came back."
+    },
+    "probability": {
+      "anyOf": [
+        {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Probability of yes; present only when ok.",
+      "title": "Probability"
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The forecaster's own summary.",
+      "title": "Summary"
+    },
+    "key_factors": {
+      "description": "The factors the forecaster named as decisive.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Key Factors",
+      "type": "array"
+    },
+    "created_at": {
+      "description": "When the answer was received.",
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "transcript_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Hash of the transcript held in object storage, when one exists.",
+      "title": "Transcript Sha256"
+    }
+  },
+  "required": [
+    "question_id",
+    "round_id",
+    "forecaster",
+    "model_version",
+    "setup",
+    "status",
+    "created_at"
+  ],
+  "title": "Forecast",
+  "type": "object"
+}

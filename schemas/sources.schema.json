@@ -1,0 +1,68 @@
+{
+  "$defs": {
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "The page's address as the provider reported it.",
+          "minLength": 1,
+          "title": "Url",
+          "type": "string"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The page's title, when reported.",
+          "title": "Title"
+        },
+        "cited": {
+          "description": "True when the final answer cites the page.",
+          "title": "Cited",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "url",
+        "cited"
+      ],
+      "title": "Source",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What the provider's response says the forecaster searched for and read.",
+  "properties": {
+    "schema_version": {
+      "const": 0,
+      "default": 0,
+      "description": "Version of this record's shape; 0 is the draft.",
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "queries": {
+      "description": "Search queries, in order.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Queries",
+      "type": "array"
+    },
+    "sources": {
+      "description": "Pages listed or cited.",
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "title": "Sources",
+      "type": "array"
+    }
+  },
+  "title": "Sources",
+  "type": "object"
+}

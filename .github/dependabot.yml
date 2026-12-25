@@ -1,0 +1,24 @@
+version: 2
+updates:
+  # Workflow actions are pinned to full commit SHAs, so updates arrive as PRs.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: staging
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Python dependencies, through uv.lock. A release waits three days before it
+  # is proposed, so a withdrawn or hijacked publish is caught upstream first.
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    target-branch: staging
+    cooldown:
+      default-days: 3
+    groups:
+      python:
+        patterns: ["*"]
