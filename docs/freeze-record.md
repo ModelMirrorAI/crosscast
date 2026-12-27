@@ -1,8 +1,8 @@
 # Freeze record
 
 The dated, append-only record of what CrossCast committed to before seeing the
-outcomes it bears on. An entry lands on `main` before the round it affects,
-and it names what was frozen: the rules that select questions, a prompt, the
+outcomes it bears on. An entry lands on `main` before the forecasts it affects are
+collected, and it names what was frozen: the rules that select questions, a prompt, the
 model lineup, or the scoring and analysis plan.
 
 Entries run oldest first, each under a heading of the form
