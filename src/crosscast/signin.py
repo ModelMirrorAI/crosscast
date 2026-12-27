@@ -5,7 +5,8 @@ A report never carries a token, a key or a balance: workflow logs in a public
 repository are public. On failure it names the step or the kind of error, and
 the HTTP status where there is one, which is enough to tell a refused sign-in
 from a refused call. The federation ids a job is given as environment
-variables are not credentials, and GitHub prints them in the job's log.
+variables are not credentials, and GitHub prints them in the job's log; the
+storage check, which lives in the workflow, takes its settings as secrets.
 
 Keyless providers exchange the job's GitHub OIDC token. Anthropic and OpenAI
 do the exchange inside their SDKs; OpenRouter's is a plain OAuth token

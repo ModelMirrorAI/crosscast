@@ -5,8 +5,9 @@ name: signin-check
 # check of the sign-ins, which nothing else exercises until a round runs. Each
 # provider has a job of its own, so a job holds one provider's settings and a
 # failure names its provider. Reports carry no token, key or balance. The
-# federation ids are environment variables, not credentials, and appear in the
-# log; what keeps another branch or repository from using them is each
+# AWS role, region and bucket are secrets and never print. The other
+# providers' federation ids are environment variables, not credentials, and
+# appear in the log; what keeps another branch or repository from using them is each
 # provider's trust in this repository and environment, and the environment's
 # own branch rule.
 on:
@@ -26,24 +27,39 @@ jobs:
     environment: staging
     permissions:
       id-token: write
+    # The role, region and bucket are environment secrets, so the runner masks
+    # them wherever they would print. The AWS CLI assumes the role itself from
+    # the token file, which leaves no sign-in step to log the identity it
+    # assumed, and its own output is discarded because an AWS error message
+    # quotes that identity.
     env:
-      BUCKET: modelmirror-crosscast-staging
+      AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ secrets.AWS_REGION }}
+      AWS_BUCKET: ${{ secrets.AWS_BUCKET }}
+      AWS_WEB_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/aws-oidc-token
+      AWS_ROLE_SESSION_NAME: signin-check
       KEY: signin-check/last-run.txt
     steps:
-      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
-        with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-          mask-aws-account-id: true
       - name: Write, read back and list one object
         env:
           RUN_ID: ${{ github.run_id }}
         run: |
+          fail() { echo "storage: FAILED ($1)"; exit 1; }
+          for name in AWS_ROLE_ARN AWS_REGION AWS_BUCKET; do
+            [ -n "${!name}" ] || fail "$name is not set"
+          done
+          curl -sS --fail -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" 2> /dev/null \
+            | jq -r .value > "$AWS_WEB_IDENTITY_TOKEN_FILE" || fail "GitHub OIDC token request"
           printf '%s\n' "$RUN_ID" > marker.txt
-          aws s3api put-object --bucket "$BUCKET" --key "$KEY" --body marker.txt > /dev/null
-          aws s3api get-object --bucket "$BUCKET" --key "$KEY" readback.txt > /dev/null
-          cmp marker.txt readback.txt
-          aws s3api list-objects-v2 --bucket "$BUCKET" --prefix signin-check/ --max-keys 1 > /dev/null
+          aws sts get-caller-identity > /dev/null 2>&1 || fail "role sign-in refused"
+          aws s3api put-object --bucket "$AWS_BUCKET" --key "$KEY" --body marker.txt \
+            > /dev/null 2>&1 || fail "write refused"
+          aws s3api get-object --bucket "$AWS_BUCKET" --key "$KEY" readback.txt \
+            > /dev/null 2>&1 || fail "read refused"
+          cmp -s marker.txt readback.txt || fail "read back a different object"
+          aws s3api list-objects-v2 --bucket "$AWS_BUCKET" --prefix signin-check/ --max-keys 1 \
+            > /dev/null 2>&1 || fail "list refused"
           echo "storage: ok (object written, read back and listed)"
 
   provider:
