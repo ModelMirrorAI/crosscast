@@ -9,8 +9,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# What a job that calls a provider installs; the checks and the record
-# tooling need none of it.
+# What a job that calls a provider installs. The record tooling runs without
+# it; the dev group includes it because the tests cover the provider code.
 providers = [
     "anthropic>=2.25",
     "google-genai>=3.12",

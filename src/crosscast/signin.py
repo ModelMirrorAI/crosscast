@@ -1,10 +1,11 @@
 """Check that a workflow job can sign in to one provider and make its cheapest call.
 
 Each check proves one credential path end to end and reports a single line.
-A report never carries a token, a key, an account id or a balance: workflow
-logs in a public repository are public. On failure it names the kind of error
-and the HTTP status, which is enough to tell a refused sign-in from a refused
-call.
+A report never carries a token, a key or a balance: workflow logs in a public
+repository are public. On failure it names the step or the kind of error, and
+the HTTP status where there is one, which is enough to tell a refused sign-in
+from a refused call. The federation ids a job is given as environment
+variables are not credentials, and GitHub prints them in the job's log.
 
 Keyless providers exchange the job's GitHub OIDC token. Anthropic and OpenAI
 do the exchange inside their SDKs; OpenRouter's is a plain OAuth token
@@ -14,7 +15,6 @@ application default credentials for the SDK to find.
 
 from __future__ import annotations
 
-import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from urllib.parse import quote
@@ -22,6 +22,7 @@ from urllib.parse import quote
 import httpx
 
 PROMPT = "Reply with the single word OK."
+ANTHROPIC_AUDIENCE = "https://api.anthropic.com"
 OPENROUTER_API = "https://openrouter.ai/api/v1"
 FUTURESEARCH_API = "https://futuresearch.ai/api/v0"
 TIMEOUT = httpx.Timeout(60.0)
@@ -72,21 +73,21 @@ def github_oidc_token(audience: str, env: Env, http: httpx.Client) -> str:
 
 def check_anthropic(model: str, env: Env, http: httpx.Client) -> str:
     import anthropic
+    from anthropic.lib.credentials import WorkloadIdentityCredentials
 
-    for name in ("ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID"):
-        _need(env, name)
-    # The SDK reads the federation ids and this token from the environment and
-    # exchanges them itself.
-    os.environ["ANTHROPIC_IDENTITY_TOKEN"] = github_oidc_token(
-        "https://api.anthropic.com", env, http
+    # Explicit credentials, so that an API key or profile in the environment
+    # can never stand in for the federation this check is meant to prove.
+    credentials = WorkloadIdentityCredentials(
+        identity_token_provider=lambda: github_oidc_token(ANTHROPIC_AUDIENCE, env, http),
+        federation_rule_id=_need(env, "ANTHROPIC_FEDERATION_RULE_ID"),
+        organization_id=_need(env, "ANTHROPIC_ORGANIZATION_ID"),
+        service_account_id=env.get("ANTHROPIC_SERVICE_ACCOUNT_ID") or None,
+        workspace_id=env.get("ANTHROPIC_WORKSPACE_ID") or None,
     )
-    try:
-        message = anthropic.Anthropic().messages.create(
-            model=model, max_tokens=8, messages=[{"role": "user", "content": PROMPT}]
-        )
-    finally:
-        del os.environ["ANTHROPIC_IDENTITY_TOKEN"]
-    return f"{message.model} answered, {message.usage.output_tokens} output tokens"
+    message = anthropic.Anthropic(credentials=credentials).messages.create(
+        model=model, max_tokens=8, messages=[{"role": "user", "content": PROMPT}]
+    )
+    return f"call to {message.model} returned"
 
 
 def check_openai(model: str, env: Env, http: httpx.Client) -> str:
@@ -104,15 +105,17 @@ def check_openai(model: str, env: Env, http: httpx.Client) -> str:
         }
     )
     response = client.responses.create(model=model, input=PROMPT, max_output_tokens=16)
-    return f"{response.model} answered"
+    return f"call to {response.model} returned"
 
 
 def check_google(model: str, env: Env, http: httpx.Client) -> str:
     from google import genai
 
     client = genai.Client(vertexai=True, project=_need(env, "GCP_PROJECT_ID"), location="global")
-    response = client.models.generate_content(model=model, contents=PROMPT)
-    return f"{response.model_version or model} answered"
+    response = client.models.generate_content(
+        model=model, contents=PROMPT, config={"max_output_tokens": 16}
+    )
+    return f"call to {response.model_version or model} returned"
 
 
 def check_openrouter(model: str, env: Env, http: httpx.Client) -> str:

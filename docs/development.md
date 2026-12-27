@@ -63,8 +63,10 @@ they pass without credit on either account. It is started by hand:
 gh workflow run signin-check.yml --ref staging
 ```
 
-Each provider is a job of its own and prints one line, `ok` or `FAILED` with
-the step and HTTP status. `uv run crosscast signin-check <provider>` is the
+Each provider is a job of its own and prints one line: `ok`, or `FAILED` with
+the step or kind of error and the HTTP status where there is one. The line
+never carries a token, a key or a balance. The federation ids held as
+environment variables are not credentials, and GitHub prints them in the log. `uv run crosscast signin-check <provider>` is the
 same check for one provider. Run it again after any change to a provider's
 federation settings or to an environment's variables.
 

@@ -109,30 +109,53 @@ def test_model_calling_check_needs_a_model(provider: str) -> None:
     assert seen == []
 
 
-def test_anthropic_passes_the_oidc_token_and_clears_it(monkeypatch: pytest.MonkeyPatch) -> None:
-    import os
-
+def test_anthropic_uses_explicit_federation_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
     import anthropic
 
     captured: dict[str, Any] = {}
 
     class Fake:
-        def __init__(self) -> None:
-            captured["token"] = os.environ["ANTHROPIC_IDENTITY_TOKEN"]
+        def __init__(self, **kwargs: Any) -> None:
+            captured.update(kwargs)
             self.messages = SimpleNamespace(create=self.create)
 
         def create(self, **kwargs: Any) -> Any:
             captured.update(kwargs)
-            return SimpleNamespace(model="m-1", usage=SimpleNamespace(output_tokens=2))
+            return SimpleNamespace(model="m-1")
 
     monkeypatch.setattr(anthropic, "Anthropic", Fake)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "must-not-be-used")
     http, seen = client()
-    result = signin.run("anthropic", "m", ENV, http)
-    assert result == signin.Result("anthropic", True, "m-1 answered, 2 output tokens")
-    assert captured["token"] == "jwt-" + SECRET
-    assert captured["max_tokens"] == 8
+    env = ENV | {"ANTHROPIC_SERVICE_ACCOUNT_ID": "svac", "ANTHROPIC_WORKSPACE_ID": ""}
+    result = signin.run("anthropic", "m", env, http)
+    assert result == signin.Result("anthropic", True, "call to m-1 returned")
+    assert (captured["model"], captured["max_tokens"]) == ("m", 8)
+    assert captured["messages"] == [{"role": "user", "content": signin.PROMPT}]
+    credentials = captured["credentials"]
+    assert isinstance(credentials, anthropic.lib.credentials.WorkloadIdentityCredentials)
+    assert seen == []
+
+
+def test_anthropic_token_provider_asks_for_anthropics_audience() -> None:
+    from anthropic.lib import credentials
+
+    built: dict[str, Any] = {}
+    original = credentials.WorkloadIdentityCredentials
+
+    def capture(**kwargs: Any) -> Any:
+        built.update(kwargs)
+        raise signin.SigninError("stop before any call")
+
+    http, seen = client()
+    try:
+        credentials.WorkloadIdentityCredentials = capture  # type: ignore[assignment,misc]
+        assert not signin.run("anthropic", "m", ENV, http).ok
+    finally:
+        credentials.WorkloadIdentityCredentials = original  # type: ignore[misc]
+    assert (built["federation_rule_id"], built["organization_id"]) == ("rule", "org")
+    assert (built["service_account_id"], built["workspace_id"]) == (None, None)
+    assert built["identity_token_provider"]() == "jwt-" + SECRET
     assert seen[0].url.params["audience"] == "https://api.anthropic.com"
-    assert "ANTHROPIC_IDENTITY_TOKEN" not in os.environ
 
 
 def test_openai_hands_the_sdk_a_token_provider(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -143,13 +166,19 @@ def test_openai_hands_the_sdk_a_token_provider(monkeypatch: pytest.MonkeyPatch) 
     class Fake:
         def __init__(self, **kwargs: Any) -> None:
             captured.update(kwargs)
-            self.responses = SimpleNamespace(create=lambda **_: SimpleNamespace(model="g-1"))
+            self.responses = SimpleNamespace(create=self.create)
+
+        def create(self, **kwargs: Any) -> Any:
+            captured["call"] = kwargs
+            return SimpleNamespace(model="g-1")
 
     monkeypatch.setattr(openai, "OpenAI", Fake)
     http, seen = client()
-    assert signin.run("openai", "g", ENV, http).detail == "g-1 answered"
+    assert signin.run("openai", "g", ENV, http).detail == "call to g-1 returned"
+    assert captured["call"] == {"model": "g", "input": signin.PROMPT, "max_output_tokens": 16}
     identity = captured["workload_identity"]
     assert (identity["identity_provider_id"], identity["service_account_id"]) == ("idp", "sa")
+    assert identity["provider"]["token_type"] == "jwt"
     assert identity["provider"]["get_token"]() == "jwt-" + SECRET
     assert seen[0].url.params["audience"] == "https://api.openai.com/v1"
 
@@ -162,12 +191,21 @@ def test_google_calls_vertex_on_the_global_endpoint(monkeypatch: pytest.MonkeyPa
     class Fake:
         def __init__(self, **kwargs: Any) -> None:
             captured.update(kwargs)
-            reply = SimpleNamespace(model_version="gem-1")
-            self.models = SimpleNamespace(generate_content=lambda **_: reply)
+            self.models = SimpleNamespace(generate_content=self.generate)
+
+        def generate(self, **kwargs: Any) -> Any:
+            captured["call"] = kwargs
+            return SimpleNamespace(model_version=None)
 
     monkeypatch.setattr(genai, "Client", Fake)
     http, _ = client()
-    assert signin.run("google", "gem", ENV, http).detail == "gem-1 answered"
+    assert signin.run("google", "gem", ENV, http).detail == "call to gem returned"
+    assert captured["call"] == {
+        "model": "gem",
+        "contents": signin.PROMPT,
+        "config": {"max_output_tokens": 16},
+    }
+    del captured["call"]
     assert captured == {"vertexai": True, "project": "project", "location": "global"}
 
 

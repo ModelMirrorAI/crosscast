@@ -4,7 +4,11 @@ name: signin-check
 # provider and make its cheapest call. Started by hand only: it is the one
 # check of the sign-ins, which nothing else exercises until a round runs. Each
 # provider has a job of its own, so a job holds one provider's settings and a
-# failure names its provider. Reports carry no token, id or balance.
+# failure names its provider. Reports carry no token, key or balance. The
+# federation ids are environment variables, not credentials, and appear in the
+# log; what keeps another branch or repository from using them is each
+# provider's trust in this repository and environment, and the environment's
+# own branch rule.
 on:
   workflow_dispatch:
 
@@ -62,8 +66,6 @@ jobs:
             model: gemini-3.5-flash-lite
           - provider: openrouter
             model: ""
-          - provider: futuresearch
-            model: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,7 +74,7 @@ jobs:
         with:
           enable-cache: false
       - name: Install the locked environment
-        run: uv sync --locked
+        run: uv sync --locked --no-dev --extra providers
       - name: Sign in to Google Cloud
         if: matrix.provider == 'google'
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
@@ -88,7 +90,7 @@ jobs:
           ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
           ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
           ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
-        run: uv run crosscast signin-check anthropic --model "$MODEL"
+        run: uv run --no-sync crosscast signin-check anthropic --model "$MODEL"
       - name: OpenAI
         if: matrix.provider == 'openai'
         env:
@@ -96,21 +98,37 @@ jobs:
           OPENAI_IDENTITY_PROVIDER_ID: ${{ vars.OPENAI_IDENTITY_PROVIDER_ID }}
           OPENAI_SERVICE_ACCOUNT_ID: ${{ vars.OPENAI_SERVICE_ACCOUNT_ID }}
           OPENAI_WIF_AUDIENCE: ${{ vars.OPENAI_WIF_AUDIENCE }}
-        run: uv run crosscast signin-check openai --model "$MODEL"
+        run: uv run --no-sync crosscast signin-check openai --model "$MODEL"
       - name: Google
         if: matrix.provider == 'google'
         env:
           MODEL: ${{ matrix.model }}
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
-        run: uv run crosscast signin-check google --model "$MODEL"
+        run: uv run --no-sync crosscast signin-check google --model "$MODEL"
       - name: OpenRouter
         if: matrix.provider == 'openrouter'
         env:
           OPENROUTER_FEDERATION_POLICY_ID: ${{ vars.OPENROUTER_FEDERATION_POLICY_ID }}
           OPENROUTER_WIF_AUDIENCE: ${{ vars.OPENROUTER_WIF_AUDIENCE }}
-        run: uv run crosscast signin-check openrouter
+        run: uv run --no-sync crosscast signin-check openrouter
+
+  futuresearch:
+    # The one stored key, in a job that cannot mint OIDC tokens.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: staging
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install the locked environment
+        run: uv sync --locked --no-dev --extra providers
       - name: FutureSearch
-        if: matrix.provider == 'futuresearch'
         env:
           FUTURESEARCH_API_KEY: ${{ secrets.FUTURESEARCH_API_KEY }}
-        run: uv run crosscast signin-check futuresearch
+        run: uv run --no-sync crosscast signin-check futuresearch
