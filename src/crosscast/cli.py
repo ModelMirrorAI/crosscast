@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -21,6 +22,12 @@ def _report(problems: list[str], ok: str) -> int:
     return 0
 
 
+def signin_providers() -> list[str]:
+    # Named here so that parsing arguments does not import the provider SDKs,
+    # which are installed only where a provider is called.
+    return ["anthropic", "futuresearch", "google", "openai", "openrouter"]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="crosscast", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -35,7 +42,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     freeze_cmd = commands.add_parser("freeze-record", help="check the freeze record's form")
     freeze_cmd.add_argument("path", type=Path, nargs="?", default=Path("docs/freeze-record.md"))
 
+    signin_cmd = commands.add_parser("signin-check", help="sign in to one provider and call it")
+    signin_cmd.add_argument("provider", choices=sorted(signin_providers()))
+    signin_cmd.add_argument("--model", default="", help="the model to call, where one is called")
+
     args = parser.parse_args(argv)
+    if args.command == "signin-check":
+        from crosscast import signin
+
+        result = signin.run(args.provider, args.model, os.environ)
+        print(result.line())
+        return 0 if result.ok else 1
     if args.command == "validate":
         return _report(validate(args.data), f"{args.data}: valid")
     if args.command == "export-schemas":

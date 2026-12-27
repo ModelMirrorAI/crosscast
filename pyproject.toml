@@ -8,11 +8,22 @@ dependencies = [
     "pydantic>=2.11",
 ]
 
+[project.optional-dependencies]
+# What a job that calls a provider installs; the checks and the record
+# tooling need none of it.
+providers = [
+    "anthropic>=2.25",
+    "google-genai>=3.12",
+    "httpx>=0.28",
+    "openai>=3.76",
+]
+
 [project.scripts]
 crosscast = "crosscast.cli:main"
 
 [dependency-groups]
 dev = [
+    "crosscast[providers]",
     "mypy>=1.15",
     "pytest>=8.3",
     "ruff>=0.11",

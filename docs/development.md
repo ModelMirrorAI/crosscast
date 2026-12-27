@@ -50,6 +50,24 @@ Every forecast records `code_version`, the commit of this repository that
 produced it. The prompts, lineup and settings are files in that commit, so two
 forecasts made under different rules can always be told apart in the data.
 
+## Checking the sign-ins
+
+The `signin-check` workflow proves that a job bound to the `staging`
+environment can reach every provider: it writes and reads one object in the
+staging bucket, makes one short model call each to Anthropic, OpenAI and
+Google, exchanges a token with OpenRouter and reads the key it acts as, and
+reads the FutureSearch account's billing record. The last two cost nothing, so
+they pass without credit on either account. It is started by hand:
+
+```bash
+gh workflow run signin-check.yml --ref staging
+```
+
+Each provider is a job of its own and prints one line, `ok` or `FAILED` with
+the step and HTTP status. `uv run crosscast signin-check <provider>` is the
+same check for one provider. Run it again after any change to a provider's
+federation settings or to an environment's variables.
+
 ## Checks
 
 `scripts/gate.sh` is the single definition of the gate, and CI's `gate` job

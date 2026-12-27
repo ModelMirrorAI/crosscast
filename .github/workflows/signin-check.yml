@@ -1,0 +1,116 @@
+name: signin-check
+
+# Proves that a job bound to the staging environment can sign in to each
+# provider and make its cheapest call. Started by hand only: it is the one
+# check of the sign-ins, which nothing else exercises until a round runs. Each
+# provider has a job of its own, so a job holds one provider's settings and a
+# failure names its provider. Reports carry no token, id or balance.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: signin-check
+  cancel-in-progress: false
+
+jobs:
+  storage:
+    name: storage (aws)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: staging
+    permissions:
+      id-token: write
+    env:
+      BUCKET: modelmirror-crosscast-staging
+      KEY: signin-check/last-run.txt
+    steps:
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Write, read back and list one object
+        env:
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          printf '%s\n' "$RUN_ID" > marker.txt
+          aws s3api put-object --bucket "$BUCKET" --key "$KEY" --body marker.txt > /dev/null
+          aws s3api get-object --bucket "$BUCKET" --key "$KEY" readback.txt > /dev/null
+          cmp marker.txt readback.txt
+          aws s3api list-objects-v2 --bucket "$BUCKET" --prefix signin-check/ --max-keys 1 > /dev/null
+          echo "storage: ok (object written, read back and listed)"
+
+  provider:
+    name: ${{ matrix.provider }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - provider: anthropic
+            model: claude-haiku-5-5
+          - provider: openai
+            model: gpt-6.1-terra
+          - provider: google
+            model: gemini-3.5-flash-lite
+          - provider: openrouter
+            model: ""
+          - provider: futuresearch
+            model: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install the locked environment
+        run: uv sync --locked
+      - name: Sign in to Google Cloud
+        if: matrix.provider == 'google'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      - name: Anthropic
+        if: matrix.provider == 'anthropic'
+        env:
+          MODEL: ${{ matrix.model }}
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+        run: uv run crosscast signin-check anthropic --model "$MODEL"
+      - name: OpenAI
+        if: matrix.provider == 'openai'
+        env:
+          MODEL: ${{ matrix.model }}
+          OPENAI_IDENTITY_PROVIDER_ID: ${{ vars.OPENAI_IDENTITY_PROVIDER_ID }}
+          OPENAI_SERVICE_ACCOUNT_ID: ${{ vars.OPENAI_SERVICE_ACCOUNT_ID }}
+          OPENAI_WIF_AUDIENCE: ${{ vars.OPENAI_WIF_AUDIENCE }}
+        run: uv run crosscast signin-check openai --model "$MODEL"
+      - name: Google
+        if: matrix.provider == 'google'
+        env:
+          MODEL: ${{ matrix.model }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: uv run crosscast signin-check google --model "$MODEL"
+      - name: OpenRouter
+        if: matrix.provider == 'openrouter'
+        env:
+          OPENROUTER_FEDERATION_POLICY_ID: ${{ vars.OPENROUTER_FEDERATION_POLICY_ID }}
+          OPENROUTER_WIF_AUDIENCE: ${{ vars.OPENROUTER_WIF_AUDIENCE }}
+        run: uv run crosscast signin-check openrouter
+      - name: FutureSearch
+        if: matrix.provider == 'futuresearch'
+        env:
+          FUTURESEARCH_API_KEY: ${{ secrets.FUTURESEARCH_API_KEY }}
+        run: uv run crosscast signin-check futuresearch
