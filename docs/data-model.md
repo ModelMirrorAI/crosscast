@@ -24,7 +24,7 @@ round opens. `event_group` ties together questions about one underlying event.
 
 ```
 data/forecasts/live/<question_id>/<forecaster>/<setup>/<round_id>/
-  forecast.json      probability, status, exact model version, timestamp
+  forecast.json      probability, status, model and code version, timestamp
   final_message.md   the forecaster's full final message
   sources.json       search queries and the pages listed or cited
   usage.json         tokens, searches, cost and latency

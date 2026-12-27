@@ -120,6 +120,10 @@ class Forecast(Record):
     forecaster: ForecasterId = Field(description="The leaderboard row: a model line or service.")
     model_version: str = Field(min_length=1, description="The exact pinned version that answered.")
     setup: Setup = Field(description="The tools the forecaster ran with.")
+    code_version: str = Field(
+        pattern=r"^[0-9a-f]{40}$",
+        description="The commit of this repository that produced the forecast.",
+    )
     status: Status = Field(description="Whether a usable answer came back.")
     probability: float | None = Field(
         default=None, ge=0.0, le=1.0, description="Probability of yes; present only when ok."

@@ -45,6 +45,7 @@ def make_forecast(status: Status = Status.OK, probability: float | None = 0.4) -
         forecaster=FORECASTER,
         model_version="example-model-1.0",
         setup=Setup.NATIVE,
+        code_version="0" * 40,
         status=status,
         probability=probability,
         created_at=datetime(2027, 1, 4, 13, tzinfo=UTC),

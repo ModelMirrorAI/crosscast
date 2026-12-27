@@ -25,12 +25,39 @@ staging  ──●──●────●────●────●──�
   or scoring lands as a dated entry in [freeze-record.md](freeze-record.md)
   before the round it affects.
 
+## Changing things around a round
+
+A round opens when its questions are fixed and closes when every forecast of
+them is committed, normally the same day. A new round opens every two weeks.
+Questions then wait to resolve for weeks or years, and that wait holds nothing
+up: a change affects the rounds that open after it, and committed forecasts
+stay as they are.
+
+A fix can land at any time. What it touches decides what it owes:
+
+| The change touches | What it owes | Takes effect |
+| --- | --- | --- |
+| Bugs, infrastructure, retries, docs: nothing a forecaster sees and nothing a score depends on | Nothing beyond the PR | When promoted |
+| Prompts, question selection or the model lineup | A freeze-record entry in the same PR | From the next round to open |
+| The same, where the round now open needs it | An entry that names the round and the fault; every affected forecast is collected again before any of its questions resolves; the originals are kept and marked as replaced | In the named round |
+| Scoring | An entry; every past round is then scored again the same way | For all rounds at once |
+
+A change reaches the round now open only to correct a fault: the wrong
+question text was sent, a tool was switched off by mistake, a model was pinned
+to the wrong version. A forecast nobody liked is not a fault.
+
+Every forecast records `code_version`, the commit of this repository that
+produced it. The prompts, lineup and settings are files in that commit, so two
+forecasts made under different rules can always be told apart in the data.
+
 ## Checks
 
 `scripts/gate.sh` is the single definition of the gate, and CI's `gate` job
 runs it unchanged: the lockfile matches, lint and format, types, tests, every
 record under `data/` validates, `schemas/` matches the models, and the freeze
 record is well formed. CI's `lint-actions` job checks the workflows themselves.
+The `codeql` workflow scans the Python package and the workflows on every pull
+request and push to either branch, and once a week.
 
 Dependencies are locked in `uv.lock` and CI installs with `uv sync --locked`,
 so a check runs against the versions the lockfile names.

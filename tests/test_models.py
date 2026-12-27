@@ -54,6 +54,12 @@ def test_probability_is_bounded(probability: float) -> None:
         make_forecast(Status.OK, probability)
 
 
+@pytest.mark.parametrize("value", ["", "main", "abc123", "G" * 40])
+def test_code_version_is_a_full_commit(value: str) -> None:
+    with pytest.raises(ValidationError):
+        Forecast.model_validate(make_forecast().model_dump() | {"code_version": value})
+
+
 def test_naive_timestamp_is_refused() -> None:
     with pytest.raises(ValidationError):
         Forecast.model_validate(

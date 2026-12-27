@@ -59,6 +59,12 @@
       "$ref": "#/$defs/Setup",
       "description": "The tools the forecaster ran with."
     },
+    "code_version": {
+      "description": "The commit of this repository that produced the forecast.",
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Code Version",
+      "type": "string"
+    },
     "status": {
       "$ref": "#/$defs/Status",
       "description": "Whether a usable answer came back."
@@ -126,6 +132,7 @@
     "forecaster",
     "model_version",
     "setup",
+    "code_version",
     "status",
     "created_at"
   ],

@@ -50,10 +50,14 @@ record through.
   credentials, permissions or network calls). When you merge your own PR they
   are the only review it gets. A blocker is fixed, or answered in the PR
   description; if you could not run a reviewer, say so there.
-- **Freeze before the round.** Any change to the questions' selection rules,
-  the prompts, the model lineup or the scoring lands as a dated entry in
-  [docs/freeze-record.md](docs/freeze-record.md) before the round it affects.
-  Landed entries are never edited; a correction is a new entry.
+- **Freeze what a forecast or a score depends on.** A change to question
+  selection, the prompts, the model lineup or the scoring carries a dated
+  entry in [docs/freeze-record.md](docs/freeze-record.md) in the same PR, and
+  applies from the next round to open. It reaches the round now open only to
+  correct a fault, with the affected forecasts collected again and the
+  originals kept. Any other fix lands at any time with no entry.
+  [docs/development.md](docs/development.md) has the full table. Landed
+  entries are never edited; a correction is a new entry.
 - **Forecasts are committed before resolution, and failures are recorded.** A
   forecast that failed or was refused is a record with that status, never a
   missing file. Re-running a round fills only what is missing.
@@ -78,6 +82,13 @@ record through.
 - **You cannot start a workflow.** Dispatching, re-running and environment
   administration are the maintainer's. Compose the exact command, put it in
   the PR description, and carry on with what does not depend on it.
+- **File what you find.** A problem outside your task (a stale doc, a rule
+  that misled you, a missing check, access the work needed) becomes an issue
+  through the feedback form, one problem per issue, and you carry on. Do not
+  widen your PR to fix it and do not leave it unsaid. A label starts nothing:
+  no workflow runs because an issue was opened or labelled.
+  [docs/work-cycle.md](docs/work-cycle.md) says how issues are swept, ranked
+  and picked; know which step of that cycle your task is.
 - **Independent of fedcourtsai.** That project's design ideas may inform this
   one; its code, questions and case lists are never copied here.
 
