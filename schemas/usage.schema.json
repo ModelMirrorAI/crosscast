@@ -1,0 +1,46 @@
+{
+  "additionalProperties": false,
+  "description": "What a forecast consumed, read from the provider's response.",
+  "properties": {
+    "schema_version": {
+      "const": 0,
+      "default": 0,
+      "description": "Version of this record's shape; 0 is the draft.",
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "tokens": {
+      "additionalProperties": {
+        "type": "integer"
+      },
+      "description": "Token counts keyed by the provider's own type names.",
+      "title": "Tokens",
+      "type": "object"
+    },
+    "search_count": {
+      "description": "Search calls the provider billed.",
+      "minimum": 0,
+      "title": "Search Count",
+      "type": "integer"
+    },
+    "cost_usd": {
+      "description": "Cost of the forecast in US dollars.",
+      "minimum": 0.0,
+      "title": "Cost Usd",
+      "type": "number"
+    },
+    "latency_seconds": {
+      "description": "Wall-clock time of the call.",
+      "minimum": 0.0,
+      "title": "Latency Seconds",
+      "type": "number"
+    }
+  },
+  "required": [
+    "search_count",
+    "cost_usd",
+    "latency_seconds"
+  ],
+  "title": "Usage",
+  "type": "object"
+}

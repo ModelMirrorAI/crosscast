@@ -1,0 +1,18 @@
+# Freeze record
+
+The dated, append-only record of what CrossCast committed to before seeing the
+outcomes it bears on. An entry lands on `main` before the round it affects,
+and it names what was frozen: the rules that select questions, a prompt, the
+model lineup, or the scoring and analysis plan.
+
+Entries run oldest first, each under a heading of the form
+`## YYYY-MM-DD · title`. A landed entry is never edited or removed. A
+correction is a new entry that names the one it corrects, so the history of
+every commitment stays readable in the file itself.
+
+## 2026-12-25 · Record opened
+
+Nothing is pre-registered. No round has opened, no question has been asked and
+no forecast has been collected. The record shapes in `schemas/` are a draft at
+schema version 0 and may change without an entry here until the first entry
+that freezes them.
