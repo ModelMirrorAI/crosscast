@@ -1,0 +1,35 @@
+name: "Bug"
+description: "Something in the code, the records, the checks or the docs is wrong."
+title: "bug: <short summary>"
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        An issue describes work; it starts nothing. No workflow runs because an
+        issue was opened or labelled. Paste identifiers and counts, never a
+        credential.
+  - type: textarea
+    id: what
+    attributes:
+      label: "What is wrong"
+      description: "What you saw, and what you expected instead."
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: "Evidence"
+      description: "The command and its output, the record's path, or the run's link."
+    validations:
+      required: true
+  - type: dropdown
+    id: record
+    attributes:
+      label: "Could this affect a committed forecast, outcome or score?"
+      options:
+        - "No"
+        - "Yes"
+        - "Not sure"
+    validations:
+      required: true
