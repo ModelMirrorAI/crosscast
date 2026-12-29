@@ -103,8 +103,10 @@ scripts/gate.sh lint types test   # or only the stages your change needs
 Stages: `lock` (the lockfile matches `pyproject.toml`), `lint`, `types`,
 `test`, `data` (every record validates), `schemas` (no drift), `record` (the
 freeze record is well formed). A change under `.github/` also runs
-`uvx zizmor@<pinned> --persona=regular .github/workflows`; the pinned version
-is in `.github/workflows/ci.yml`.
+`uvx zizmor@<pinned> --persona=regular .github/workflows` and
+`uvx --from actionlint-py==<pinned> actionlint`; the pinned versions are in
+`.github/workflows/ci.yml`. zizmor checks what a workflow may do, actionlint
+that GitHub will start it at all.
 
 ## Conventions
 
