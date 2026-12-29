@@ -77,7 +77,8 @@ federation settings or to an environment's variables.
 `scripts/gate.sh` is the single definition of the gate, and CI's `gate` job
 runs it unchanged: the lockfile matches, lint and format, types, tests, every
 record under `data/` validates, `schemas/` matches the models, and the freeze
-record is well formed. CI's `lint-actions` job checks the workflows themselves.
+record is well formed. CI's `lint-actions` job checks the workflows themselves:
+zizmor for what they may do, actionlint for whether GitHub will start them.
 The `codeql` workflow scans the Python package and the workflows on every pull
 request and push to either branch, and once a week.
 

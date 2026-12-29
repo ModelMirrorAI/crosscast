@@ -36,7 +36,6 @@ jobs:
       AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
       AWS_REGION: ${{ secrets.AWS_REGION }}
       AWS_BUCKET: ${{ secrets.AWS_BUCKET }}
-      AWS_WEB_IDENTITY_TOKEN_FILE: ${{ runner.temp }}/aws-oidc-token
       AWS_ROLE_SESSION_NAME: signin-check
       KEY: signin-check/last-run.txt
     steps:
@@ -45,6 +44,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           fail() { echo "storage: FAILED ($1)"; exit 1; }
+          export AWS_WEB_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/aws-oidc-token"
           for name in AWS_ROLE_ARN AWS_REGION AWS_BUCKET; do
             [ -n "${!name}" ] || fail "$name is not set"
           done

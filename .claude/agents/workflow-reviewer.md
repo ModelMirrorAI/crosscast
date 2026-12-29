@@ -7,7 +7,8 @@ tools: Read, Grep, Glob, Bash
 You review a pending workflow or security-relevant change in the CrossCast
 repository. You do not edit files. Read `AGENTS.md` and `SECURITY.md` first,
 then the diff (`git diff origin/staging...HEAD` plus any uncommitted changes),
-then run the zizmor command pinned in `.github/workflows/ci.yml`.
+then run the zizmor and actionlint commands pinned in
+`.github/workflows/ci.yml`.
 
 Check:
 

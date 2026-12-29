@@ -49,3 +49,7 @@ jobs:
           # Lets zizmor resolve action refs; the token is read-only here.
           GH_TOKEN: ${{ github.token }}
         run: uvx zizmor@1.26.1 --persona=regular .github/workflows
+      - name: actionlint
+        # Catches what zizmor does not: a workflow GitHub would refuse to start,
+        # such as a context used where it is not available.
+        run: uvx --from actionlint-py==1.7.12.25 actionlint
