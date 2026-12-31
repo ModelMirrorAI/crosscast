@@ -1,0 +1,194 @@
+name: trial
+
+# Rehearses a round's forecasts against the staging sign-ins: every forecaster
+# in config/lineup.toml answers a few test questions, and each answer, its
+# sources and its cost are recorded. Nothing is committed and nothing is
+# scored. Started by hand only, because it spends money. It is a workflow of
+# its own, and not a job on signin-check, because that check is free and takes
+# no input, while this one spends and is steered by what it is asked to run.
+#
+# Each provider has a job of its own, and its settings reach one step of that
+# job. Raw provider responses hold third-party text, so they go to the staging
+# bucket and never into an artifact; the small records are uploaded as
+# artifacts for the report. The AWS role, region and bucket are secrets and
+# never print. A model's failure is a recorded finding and does not fail its
+# job; a job fails only when no forecast in it came back ok.
+#
+# What a run can spend is bounded twice: by the spend limit each staging
+# account carries at its provider, and for FutureSearch, which bills a prepaid
+# balance, by the cap the run is started with.
+on:
+  workflow_dispatch:
+    inputs:
+      forecasters:
+        description: Forecaster ids from config/lineup.toml, comma-separated, or "all"
+        type: string
+        default: all
+      questions:
+        description: How many of the test questions to use; 0 uses all of them
+        type: string
+        default: "0"
+      futuresearch_cap:
+        description: The most this run may spend with FutureSearch, in US dollars
+        type: string
+        default: "12"
+
+permissions: {}
+
+concurrency:
+  group: trial
+  cancel-in-progress: false
+
+jobs:
+  provider:
+    name: ${{ matrix.provider }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.job_minutes }}
+    environment: staging
+    permissions:
+      contents: read
+      # The keyless sign-ins and the bucket role are exchanged for this token.
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # The forecast step stops before the job does, because a job that
+        # reaches its own limit is cancelled and stores nothing it collected.
+        include:
+          - {provider: anthropic, step_minutes: 150, job_minutes: 170}
+          - {provider: openai, step_minutes: 150, job_minutes: 170}
+          - {provider: google, step_minutes: 150, job_minutes: 170}
+          - {provider: openrouter, step_minutes: 220, job_minutes: 240}
+          - {provider: futuresearch, step_minutes: 220, job_minutes: 240}
+    env:
+      PROVIDER: ${{ matrix.provider }}
+      FORECASTERS: ${{ inputs.forecasters }}
+      QUESTIONS: ${{ inputs.questions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install the locked environment
+        run: uv sync --locked --no-dev --extra providers
+      - name: Sign in to Google Cloud
+        if: matrix.provider == 'google'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      # One step per provider, so that a job is handed its own provider's
+      # settings and no other's. The command is the same in each.
+      - name: Forecast with Anthropic
+        if: matrix.provider == 'anthropic'
+        timeout-minutes: ${{ matrix.step_minutes }}
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+        run: >-
+          uv run --no-sync crosscast trial run --provider "$PROVIDER"
+          --only "$FORECASTERS" --limit "$QUESTIONS" --out trial/records --raw trial/raw
+      - name: Forecast with OpenAI
+        if: matrix.provider == 'openai'
+        timeout-minutes: ${{ matrix.step_minutes }}
+        env:
+          OPENAI_IDENTITY_PROVIDER_ID: ${{ vars.OPENAI_IDENTITY_PROVIDER_ID }}
+          OPENAI_SERVICE_ACCOUNT_ID: ${{ vars.OPENAI_SERVICE_ACCOUNT_ID }}
+          OPENAI_WIF_AUDIENCE: ${{ vars.OPENAI_WIF_AUDIENCE }}
+        run: >-
+          uv run --no-sync crosscast trial run --provider "$PROVIDER"
+          --only "$FORECASTERS" --limit "$QUESTIONS" --out trial/records --raw trial/raw
+      - name: Forecast with Google
+        if: matrix.provider == 'google'
+        timeout-minutes: ${{ matrix.step_minutes }}
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: >-
+          uv run --no-sync crosscast trial run --provider "$PROVIDER"
+          --only "$FORECASTERS" --limit "$QUESTIONS" --out trial/records --raw trial/raw
+      - name: Forecast with OpenRouter
+        if: matrix.provider == 'openrouter'
+        timeout-minutes: ${{ matrix.step_minutes }}
+        env:
+          OPENROUTER_FEDERATION_POLICY_ID: ${{ vars.OPENROUTER_FEDERATION_POLICY_ID }}
+          OPENROUTER_WIF_AUDIENCE: ${{ vars.OPENROUTER_WIF_AUDIENCE }}
+        run: >-
+          uv run --no-sync crosscast trial run --provider "$PROVIDER"
+          --only "$FORECASTERS" --limit "$QUESTIONS" --out trial/records --raw trial/raw
+      - name: Forecast with FutureSearch
+        if: matrix.provider == 'futuresearch'
+        timeout-minutes: ${{ matrix.step_minutes }}
+        env:
+          FUTURESEARCH_API_KEY: ${{ secrets.FUTURESEARCH_API_KEY }}
+          CAP: ${{ inputs.futuresearch_cap }}
+        run: >-
+          uv run --no-sync crosscast trial run --provider "$PROVIDER"
+          --only "$FORECASTERS" --limit "$QUESTIONS" --futuresearch-cap "$CAP"
+          --out trial/records --raw trial/raw
+      # The role, region and bucket are environment secrets, held by this step
+      # alone. The AWS CLI assumes the role itself from the token file, and its
+      # output is discarded because an AWS error message quotes the identity.
+      - name: Store the raw responses in the staging bucket
+        if: ${{ !cancelled() && hashFiles('trial/raw/**') != '' }}
+        env:
+          AWS_ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_BUCKET: ${{ secrets.AWS_BUCKET }}
+          AWS_ROLE_SESSION_NAME: trial
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -o pipefail
+          fail() { echo "storage: FAILED ($1)"; exit 1; }
+          export AWS_WEB_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/aws-oidc-token"
+          trap 'rm -f "$AWS_WEB_IDENTITY_TOKEN_FILE"' EXIT
+          for name in AWS_ROLE_ARN AWS_REGION AWS_BUCKET; do
+            [ -n "${!name}" ] || fail "$name is not set"
+          done
+          curl -sS --fail -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" 2> /dev/null \
+            | jq -r .value > "$AWS_WEB_IDENTITY_TOKEN_FILE" || fail "GitHub OIDC token request"
+          aws s3 cp --recursive --only-show-errors trial/raw \
+            "s3://$AWS_BUCKET/trial/$RUN_ID/$RUN_ATTEMPT/raw/" > /dev/null 2>&1 || fail "write refused"
+          echo "storage: ok ($(find trial/raw -type f | wc -l) raw responses stored)"
+      # Only the records directory: the raw responses and the sign-in files
+      # the job wrote elsewhere in the workspace must never be uploaded.
+      - name: Upload the records
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trial-${{ matrix.provider }}
+          path: trial/records
+          if-no-files-found: ignore
+          retention-days: 30
+
+  report:
+    name: report
+    needs: provider
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Install the locked environment
+        run: uv sync --locked --no-dev
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: trial-*
+          path: cells
+      - name: Report
+        run: |
+          mkdir -p cells
+          uv run --no-sync crosscast trial report cells --summary "$GITHUB_STEP_SUMMARY"
