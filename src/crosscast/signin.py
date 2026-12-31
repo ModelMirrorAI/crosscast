@@ -8,6 +8,9 @@ from a refused call. The federation ids a job is given as environment
 variables are not credentials, and GitHub prints them in the job's log; the
 storage check, which lives in the workflow, takes its settings as secrets.
 
+The clients built here are the ones every provider call in the package uses,
+so the sign-in a check proves is the sign-in a forecast makes.
+
 Keyless providers exchange the job's GitHub OIDC token. Anthropic and OpenAI
 do the exchange inside their SDKs; OpenRouter's is a plain OAuth token
 exchange; Google's is done by the workflow's auth step, which leaves
@@ -18,9 +21,15 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 import httpx
+
+if TYPE_CHECKING:
+    import anthropic
+    import openai
+    from google import genai
 
 PROMPT = "Reply with the single word OK."
 ANTHROPIC_AUDIENCE = "https://api.anthropic.com"
@@ -72,12 +81,13 @@ def github_oidc_token(audience: str, env: Env, http: httpx.Client) -> str:
     return token
 
 
-def check_anthropic(model: str, env: Env, http: httpx.Client) -> str:
+def anthropic_client(env: Env, http: httpx.Client) -> anthropic.Anthropic:
+    """A client that signs in by federation and by nothing else."""
     import anthropic
     from anthropic.lib.credentials import WorkloadIdentityCredentials
 
     # Explicit credentials, so that an API key or profile in the environment
-    # can never stand in for the federation this check is meant to prove.
+    # can never stand in for the federation.
     credentials = WorkloadIdentityCredentials(
         identity_token_provider=lambda: github_oidc_token(ANTHROPIC_AUDIENCE, env, http),
         federation_rule_id=_need(env, "ANTHROPIC_FEDERATION_RULE_ID"),
@@ -85,17 +95,14 @@ def check_anthropic(model: str, env: Env, http: httpx.Client) -> str:
         service_account_id=env.get("ANTHROPIC_SERVICE_ACCOUNT_ID") or None,
         workspace_id=env.get("ANTHROPIC_WORKSPACE_ID") or None,
     )
-    message = anthropic.Anthropic(credentials=credentials).messages.create(
-        model=model, max_tokens=8, messages=[{"role": "user", "content": PROMPT}]
-    )
-    return f"call to {message.model} returned"
+    return anthropic.Anthropic(credentials=credentials)
 
 
-def check_openai(model: str, env: Env, http: httpx.Client) -> str:
+def openai_client(env: Env, http: httpx.Client) -> openai.OpenAI:
     import openai
 
     audience = _need(env, "OPENAI_WIF_AUDIENCE")
-    client = openai.OpenAI(
+    return openai.OpenAI(
         workload_identity={
             "identity_provider_id": _need(env, "OPENAI_IDENTITY_PROVIDER_ID"),
             "service_account_id": _need(env, "OPENAI_SERVICE_ACCOUNT_ID"),
@@ -105,26 +112,21 @@ def check_openai(model: str, env: Env, http: httpx.Client) -> str:
             },
         }
     )
-    response = client.responses.create(model=model, input=PROMPT, max_output_tokens=16)
-    return f"call to {response.model} returned"
 
 
-def check_google(model: str, env: Env, http: httpx.Client) -> str:
+def google_client(env: Env) -> genai.Client:
+    """A Vertex AI client on the global endpoint, the one route every Gemini call takes.
+
+    It signs in with the application default credentials the workflow's auth
+    step leaves behind.
+    """
     from google import genai
 
-    client = genai.Client(vertexai=True, project=_need(env, "GCP_PROJECT_ID"), location="global")
-    response = client.models.generate_content(
-        model=model, contents=PROMPT, config={"max_output_tokens": 16}
-    )
-    return f"call to {response.model_version or model} returned"
+    return genai.Client(vertexai=True, project=_need(env, "GCP_PROJECT_ID"), location="global")
 
 
-def check_openrouter(model: str, env: Env, http: httpx.Client) -> str:
-    """Exchange the OIDC token, then read the key the short-lived token acts as.
-
-    Reading the key is free, so the sign-in is proven without credit on the
-    account. No model is called.
-    """
+def openrouter_token(env: Env, http: httpx.Client) -> str:
+    """Exchange the job's OIDC token for an OpenRouter token, good for 15 minutes."""
     exchange = http.post(
         f"{OPENROUTER_API}/oauth/token",
         data={
@@ -137,6 +139,37 @@ def check_openrouter(model: str, env: Env, http: httpx.Client) -> str:
     token = _checked(exchange, "OpenRouter token exchange").json().get("access_token")
     if not isinstance(token, str) or not token:
         raise SigninError("OpenRouter token exchange returned no access token")
+    return token
+
+
+def check_anthropic(model: str, env: Env, http: httpx.Client) -> str:
+    message = anthropic_client(env, http).messages.create(
+        model=model, max_tokens=8, messages=[{"role": "user", "content": PROMPT}]
+    )
+    return f"call to {message.model} returned"
+
+
+def check_openai(model: str, env: Env, http: httpx.Client) -> str:
+    response = openai_client(env, http).responses.create(
+        model=model, input=PROMPT, max_output_tokens=16
+    )
+    return f"call to {response.model} returned"
+
+
+def check_google(model: str, env: Env, http: httpx.Client) -> str:
+    response = google_client(env).models.generate_content(
+        model=model, contents=PROMPT, config={"max_output_tokens": 16}
+    )
+    return f"call to {response.model_version or model} returned"
+
+
+def check_openrouter(model: str, env: Env, http: httpx.Client) -> str:
+    """Exchange the OIDC token, then read the key the short-lived token acts as.
+
+    Reading the key is free, so the sign-in is proven without credit on the
+    account. No model is called.
+    """
+    token = openrouter_token(env, http)
     _checked(
         http.get(f"{OPENROUTER_API}/key", headers={"Authorization": f"Bearer {token}"}),
         "OpenRouter key read",
