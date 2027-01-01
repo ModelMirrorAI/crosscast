@@ -1,0 +1,221 @@
+# The forecasters a run calls. This is a draft for staging trials: nothing here
+# is pre-registered until docs/freeze-record.md freezes a lineup.
+#
+# id       the leaderboard row: a model family or a forecasting service
+# kind     chat (prose ending in a JSON answer), decision (returns a
+#          probability, no prose) or service (FutureSearch)
+# setups   native (the lab's own search tools), tools-off, host-search
+#          (OpenRouter's search, for open-weight models) or service
+# price    list prices in US dollars, tokens per million and searches per
+#          thousand, for providers whose responses carry counts but no cost.
+#          OpenRouter and FutureSearch report the cost themselves.
+
+# --- Anthropic: Messages API with server-side web search and web fetch -------
+
+[[forecaster]]
+id = "anthropic-fable"
+provider = "anthropic"
+kind = "chat"
+model = "claude-fable-5-2"
+setups = ["native"]
+price = { input = 8.0, output = 40.0, cache_read = 0.20, cache_write = 10.0, search = 10.0 }
+
+[[forecaster]]
+id = "anthropic-opus"
+provider = "anthropic"
+kind = "chat"
+model = "claude-opus-5-5"
+setups = ["native"]
+price = { input = 4.0, output = 20.0, cache_read = 0.20, cache_write = 5.0, search = 10.0 }
+
+[[forecaster]]
+id = "anthropic-sonnet"
+provider = "anthropic"
+kind = "chat"
+model = "claude-sonnet-5-5"
+setups = ["native"]
+price = { input = 2.0, output = 10.0, cache_read = 0.10, cache_write = 2.50, search = 10.0 }
+
+# This entry alone: prompts over 100k tokens are billed at five times these rates.
+[[forecaster]]
+id = "anthropic-haiku"
+provider = "anthropic"
+kind = "chat"
+model = "claude-haiku-5-5"
+setups = ["native"]
+price = { input = 0.10, output = 0.50, cache_read = 0.01, cache_write = 0.125, search = 10.0 }
+
+# --- OpenAI: Responses API with the built-in web search tool -----------------
+
+[[forecaster]]
+id = "openai-astra"
+provider = "openai"
+kind = "chat"
+model = "gpt-6.3-astra"
+setups = ["native"]
+price = { input = 8.0, output = 40.0, cache_read = 0.40, search = 10.0 }
+
+[[forecaster]]
+id = "openai-sol"
+provider = "openai"
+kind = "chat"
+model = "gpt-6.2-sol"
+setups = ["native"]
+price = { input = 2.0, output = 10.0, cache_read = 0.10, search = 10.0 }
+
+[[forecaster]]
+id = "openai-terra"
+provider = "openai"
+kind = "chat"
+model = "gpt-6.1-terra"
+setups = ["native"]
+price = { input = 1.0, output = 5.0, cache_read = 0.05, search = 10.0 }
+
+[[forecaster]]
+id = "openai-luna"
+provider = "openai"
+kind = "chat"
+model = "gpt-6-luna"
+setups = ["native"]
+price = { input = 0.10, output = 0.50, cache_read = 0.01, search = 10.0 }
+
+[[forecaster]]
+id = "openai-nano"
+provider = "openai"
+kind = "chat"
+model = "gpt-5.4-nano"
+setups = ["native"]
+price = { input = 0.20, output = 1.25, cache_read = 0.02, search = 10.0 }
+
+[[forecaster]]
+id = "openai-decisions"
+provider = "openai"
+kind = "decision"
+model = "gpt-6-luna"
+setups = ["tools-off"]
+price = { input = 0.10 }
+
+# --- Google: Vertex AI, global endpoint, Grounding with Google Search --------
+# The first 5,000 grounded queries a month are free; the estimate charges all.
+
+[[forecaster]]
+id = "google-carbon"
+provider = "google"
+kind = "chat"
+model = "gemini-4-carbon"
+setups = ["native"]
+price = { input = 4.0, output = 20.0, search = 14.0 }
+
+[[forecaster]]
+id = "google-neon"
+provider = "google"
+kind = "chat"
+model = "gemini-4-neon"
+setups = ["native"]
+price = { input = 3.0, output = 15.0, search = 14.0 }
+
+# Vertex AI offers Helium to verified enterprise customers only. Hydrogen is
+# the model it replaced and holds the slot if Helium is refused, so a trial
+# calls both.
+[[forecaster]]
+id = "google-helium"
+provider = "google"
+kind = "chat"
+model = "gemini-helium"
+setups = ["native"]
+price = { input = 1.50, output = 7.50, search = 14.0 }
+
+[[forecaster]]
+id = "google-hydrogen"
+provider = "google"
+kind = "chat"
+model = "gemini-4-hydrogen"
+setups = ["native"]
+price = { input = 1.50, output = 7.50, search = 14.0 }
+
+[[forecaster]]
+id = "google-flash-lite"
+provider = "google"
+kind = "chat"
+model = "gemini-3.5-flash-lite"
+setups = ["native"]
+price = { input = 0.30, output = 2.50, search = 14.0 }
+
+[[forecaster]]
+id = "google-decision"
+provider = "google"
+kind = "decision"
+model = "gemini-decision-2"
+setups = ["tools-off"]
+price = { input = 0.10 }
+
+# --- OpenRouter: open-weight models, and the decision models it hosts --------
+# Host search is pinned to one engine so that every open-weight model searches
+# the same way.
+
+[[forecaster]]
+id = "deepseek-flash"
+provider = "openrouter"
+kind = "chat"
+model = "deepseek/deepseek-v4.1-flash"
+setups = ["tools-off", "host-search"]
+options = { search_engine = "exa" }
+
+[[forecaster]]
+id = "qwen-9b"
+provider = "openrouter"
+kind = "chat"
+model = "qwen/qwen3.5-9b"
+setups = ["tools-off", "host-search"]
+options = { search_engine = "exa" }
+
+[[forecaster]]
+id = "qwen-35b"
+provider = "openrouter"
+kind = "chat"
+model = "qwen/qwen4-35b-a3b"
+setups = ["tools-off", "host-search"]
+options = { search_engine = "exa" }
+
+[[forecaster]]
+id = "typesafe-jev"
+provider = "openrouter"
+kind = "decision"
+model = "typesafe/jev-1.14"
+setups = ["tools-off"]
+
+[[forecaster]]
+id = "baseten-mammoth"
+provider = "openrouter"
+kind = "decision"
+model = "baseten/mammoth-1"
+setups = ["tools-off"]
+
+[[forecaster]]
+id = "baseten-elephant"
+provider = "openrouter"
+kind = "decision"
+model = "baseten/elephant-1"
+setups = ["tools-off"]
+
+# --- FutureSearch: its own forecast service ----------------------------------
+# max_cost_usd is the most one question is expected to cost at that effort, by
+# FutureSearch's pricing page. A run reserves it against its spend cap before
+# each question. world_model = "off" keeps each forecast independent of other
+# forecasts on the account and of other customers' forecasts.
+
+[[forecaster]]
+id = "futuresearch"
+provider = "futuresearch"
+kind = "service"
+model = "forecast-high"
+setups = ["service"]
+options = { effort = "high", max_cost_usd = 5.0, world_model = "off" }
+
+[[forecaster]]
+id = "futuresearch-low"
+provider = "futuresearch"
+kind = "service"
+model = "forecast-low"
+setups = ["service"]
+options = { effort = "low", max_cost_usd = 3.0, world_model = "off" }

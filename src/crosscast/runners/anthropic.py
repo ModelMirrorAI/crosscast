@@ -1,0 +1,98 @@
+"""Claude models on the Messages API, with Anthropic's own search and fetch tools."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from crosscast import signin
+from crosscast.lineup import Forecaster
+from crosscast.models import Setup
+from crosscast.runners.base import Context, Reply, merge_sources
+
+MAX_TOKENS = 32_000
+# The server pauses a long tool loop and expects the turn to be sent back.
+MAX_CONTINUATIONS = 8
+NATIVE_TOOLS: list[dict[str, str]] = [
+    {"type": "web_search_20260318", "name": "web_search"},
+    {"type": "web_fetch_20260318", "name": "web_fetch"},
+]
+_USAGE = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+_TOOL_USAGE = ("web_search_requests", "web_fetch_requests")
+
+
+def chat(forecaster: Forecaster, setup: Setup, prompt: str, ctx: Context) -> Reply:
+    client = signin.anthropic_client(ctx.env, ctx.http)
+    request: dict[str, Any] = {"model": forecaster.model, "max_tokens": MAX_TOKENS}
+    if forecaster.text("thinking", "adaptive") == "adaptive":
+        request["thinking"] = {"type": "adaptive", "display": "summarized"}
+    if setup is Setup.NATIVE:
+        request["tools"] = NATIVE_TOOLS
+    messages: list[Any] = [{"role": "user", "content": prompt}]
+    turns: list[dict[str, Any]] = []
+    for _ in range(MAX_CONTINUATIONS):
+        # Streamed, because the API refuses a long request made any other way.
+        with client.messages.stream(messages=messages, **request) as stream:
+            message = stream.get_final_message()
+        turns.append(message.model_dump(mode="json"))
+        if message.stop_reason != "pause_turn":
+            break
+        # The paused turn goes back exactly as the SDK received it.
+        messages = [*messages, {"role": "assistant", "content": message.content}]
+    return read(turns, forecaster.model)
+
+
+def read(turns: list[dict[str, Any]], model: str) -> Reply:
+    """Build the reply from the turns of one request, in order."""
+    tokens: dict[str, int] = {}
+    for turn in turns:
+        usage = turn.get("usage") or {}
+        tool_usage = usage.get("server_tool_use") or {}
+        for name in _USAGE:
+            tokens[name] = tokens.get(name, 0) + (usage.get(name) or 0)
+        for name in _TOOL_USAGE:
+            tokens[name] = tokens.get(name, 0) + (tool_usage.get(name) or 0)
+
+    queries: list[str] = []
+    listed: list[tuple[str, str | None]] = []
+    cited: set[str] = set()
+    closing: list[str] = []
+    reply = Reply(model_version=turns[-1].get("model") or model, raw=turns)
+    for block in (block for turn in turns for block in turn.get("content") or []):
+        kind = block.get("type")
+        if kind == "text":
+            closing.append(block.get("text") or "")
+            for citation in block.get("citations") or []:
+                if citation.get("url"):
+                    cited.add(citation["url"])
+                    listed.append((citation["url"], citation.get("title")))
+            continue
+        if kind in {"thinking", "redacted_thinking"}:
+            reply.reasoning_summary = reply.reasoning_summary or bool(block.get("thinking"))
+            continue
+        # Anything else is a tool step, so the text before it was not the answer.
+        closing = []
+        content = block.get("content")
+        if kind == "server_tool_use" and block.get("name") == "web_search":
+            query = (block.get("input") or {}).get("query")
+            if isinstance(query, str):
+                queries.append(query)
+        elif kind == "web_search_tool_result" and isinstance(content, list):
+            listed.extend((item["url"], item.get("title")) for item in content if item.get("url"))
+        elif kind == "web_fetch_tool_result" and isinstance(content, dict) and content.get("url"):
+            listed.append((content["url"], (content.get("content") or {}).get("title")))
+            reply.page_text = True
+
+    reply.final_message = "".join(closing)
+    reply.refused = turns[-1].get("stop_reason") == "refusal"
+    reply.tokens = tokens
+    reply.search_count = tokens["web_search_requests"]
+    reply.billable = {
+        "input": tokens["input_tokens"],
+        "output": tokens["output_tokens"],
+        "cache_read": tokens["cache_read_input_tokens"],
+        "cache_write": tokens["cache_creation_input_tokens"],
+        "search": tokens["web_search_requests"],
+    }
+    reply.queries = queries
+    reply.sources = merge_sources(listed, cited)
+    return reply

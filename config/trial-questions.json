@@ -1,0 +1,58 @@
+[
+  {
+    "schema_version": 0,
+    "question_id": "q-trial-us-unemployment-2027-01",
+    "round_id": "r-2026-12-31",
+    "domain": "economy-markets",
+    "sourcing": "bespoke",
+    "horizon": "medium",
+    "text": "Will the U.S. unemployment rate for January 2027 be at or above 4.5%?",
+    "resolution_criteria": "Yes if the seasonally adjusted U-3 unemployment rate for January 2027, as first published in the Bureau of Labor Statistics Employment Situation release, is 4.5% or higher. No if it is lower, or if the release has not been published by 28 February 2027.",
+    "resolution_source": "The Bureau of Labor Statistics Employment Situation news release for January 2027 (bls.gov).",
+    "opens_at": "2026-12-31T00:00:00Z",
+    "resolves_by": "2027-02-28",
+    "event_group": null
+  },
+  {
+    "schema_version": 0,
+    "question_id": "q-trial-unsc-resolutions-2027-01",
+    "round_id": "r-2026-12-31",
+    "domain": "geopolitics-elections",
+    "sourcing": "bespoke",
+    "horizon": "medium",
+    "text": "Will the UN Security Council adopt five or more resolutions in January 2027?",
+    "resolution_criteria": "Yes if the United Nations lists five or more Security Council resolutions with an adoption date from 1 to 31 January 2027 inclusive. No otherwise.",
+    "resolution_source": "The United Nations list of Security Council resolutions adopted in 2027 (un.org).",
+    "opens_at": "2026-12-31T00:00:00Z",
+    "resolves_by": "2027-02-07",
+    "event_group": null
+  },
+  {
+    "schema_version": 0,
+    "question_id": "q-trial-scotus-opinions-2027-01",
+    "round_id": "r-2026-12-31",
+    "domain": "law-courts",
+    "sourcing": "bespoke",
+    "horizon": "medium",
+    "text": "Will the U.S. Supreme Court release opinions in three or more argued cases in January 2027?",
+    "resolution_criteria": "Yes if the Supreme Court's list of slip opinions shows opinions of the Court in three or more argued cases dated from 1 to 31 January 2027 inclusive. Per curiam opinions in cases decided without argument and opinions relating to orders do not count. No otherwise.",
+    "resolution_source": "The Supreme Court's opinions of the Court for October Term 2026 (supremecourt.gov).",
+    "opens_at": "2026-12-31T00:00:00Z",
+    "resolves_by": "2027-02-07",
+    "event_group": null
+  },
+  {
+    "schema_version": 0,
+    "question_id": "q-trial-fda-novel-approvals-2027-01",
+    "round_id": "r-2026-12-31",
+    "domain": "science-health-tech",
+    "sourcing": "bespoke",
+    "horizon": "medium",
+    "text": "Will the FDA approve three or more novel drugs in January 2027?",
+    "resolution_criteria": "Yes if the FDA Center for Drug Evaluation and Research's list of novel drug approvals for 2027 shows three or more approvals dated from 1 to 31 January 2027 inclusive, as the list stands on 15 February 2027. No otherwise.",
+    "resolution_source": "The FDA's Novel Drug Approvals for 2027 page (fda.gov).",
+    "opens_at": "2026-12-31T00:00:00Z",
+    "resolves_by": "2027-02-15",
+    "event_group": null
+  }
+]
