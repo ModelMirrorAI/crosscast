@@ -133,6 +133,9 @@ def test_anthropic_reads_searches_fetches_citations_and_summed_usage() -> None:
         "search": 1,
     }
     assert reply.tokens["web_fetch_requests"] == 1
+    assert reply.marks_citations
+    unmarked = ANSWER_TURN | {"content": [{"type": "text", "text": "no marks"}]}
+    assert not anthropic.read([SEARCH_TURN, unmarked], "m").marks_citations
     # The kinds of part are counted by name, so an unread field shows up.
     assert reply.shape["block:text"] >= 1
     assert not any(len(key) > 200 for key in reply.shape)

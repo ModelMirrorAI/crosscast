@@ -97,7 +97,8 @@ Each forecaster and question yields a cell in the layout
 [data-model.md](data-model.md) gives for a live forecast, plus a
 `capture.json` that says why a forecast is not `ok` and which optional outputs
 came back: search queries, listed and cited sources, page text and a reasoning
-summary. For Anthropic it also counts the kinds of part the response held, by
+summary. Claude's search tool marks no source as cited, so its cited count is
+empty and not zero. For Anthropic it also counts the kinds of part the response held, by
 name only, which shows a kind of part the reader does not yet read. A model
 the account may not use, an answer that cannot be parsed and a question
 skipped for the spend cap are each a forecast with status `failed` or
