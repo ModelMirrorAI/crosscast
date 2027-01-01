@@ -83,9 +83,9 @@ of it in any other way, such as a withdrawal or removal from the register.
 
 | Court | A case is in the pool when |
 | --- | --- |
-| UK Supreme Court | The court's site gives a hearing date that has passed and no judgment has been handed down |
-| Court of Justice of the European Union | It is assigned to the Grand Chamber, an Advocate General's opinion has been delivered, and no judgment has been delivered |
-| International Court of Justice | Public hearings on the phase now before the Court have closed and the Court has not delivered its judgment or advisory opinion on that phase |
+| UK Supreme Court | Its case page gives a full hearing end date that has passed and no judgment has been handed down |
+| Court of Justice of the European Union | The court's case search lists it as pending with a date of the Advocate General's opinion, and its formation as the Grand Chamber |
+| International Court of Justice | The court's list of pending cases places it under "currently being heard or under deliberation" |
 
 ### Which templates fit which case
 

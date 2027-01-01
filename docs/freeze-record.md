@@ -70,10 +70,11 @@ The corrections:
 - The pool of the courts abroad was "cases listed for judgment within 12
   months", a list these courts are not known to publish. It is now the cases
   each court's own site shows as waiting for judgment: at the UK Supreme
-  Court, a hearing date that has passed and no judgment; at the Court of
-  Justice of the European Union, Grand Chamber cases with an Advocate
-  General's opinion and no judgment; at the International Court of Justice,
-  hearings closed on the current phase and no decision on it.
+  Court, a full hearing end date that has passed and no judgment; at the Court
+  of Justice of the European Union, pending Grand Chamber cases with a date of
+  the Advocate General's opinion; at the International Court of Justice, the
+  cases its pending list places under "currently being heard or under
+  deliberation".
 - Rule 5 had the seed "committed to this repository before the draw". The
   seed is now the round id, which nobody chooses.
 - Rule 4 counts only the cases a pool can draw, and rule 9's cap is half the
@@ -82,11 +83,14 @@ The corrections:
   case again, and a timing question on a case that ends without a decision
   resolves No.
 
-Not checked when this entry was written: that each foreign court's site shows
-these facts for a pending case in a form a pool can be built from, above all
-the Grand Chamber assignment at the Court of Justice. Building each pool once
-before the first round settles it, and a fault found then needs a correcting
-entry. No code implements the draw yet.
+Read on the courts' public pages on the day of this entry: the UK Supreme
+Court's case pages give a full hearing start and end date, the International
+Court of Justice's pending list has the group named above, and the Court of
+Justice's case search filters on pending status and on the date of the
+opinion and has a formation field. Not confirmed: that the formation field
+returns the Grand Chamber for a pending case. Building that pool once before
+the first round settles it, and if it cannot be built the rule needs a
+correcting entry. No code implements the draw yet.
 
 These rules apply from the next round to open, which is the first. No round
 has opened and no law question has been drawn.
