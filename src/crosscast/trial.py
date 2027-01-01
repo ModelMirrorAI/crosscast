@@ -430,4 +430,14 @@ def report(cells: list[Cell]) -> str:
             f"`{(cell.capture.detail or '').replace('`', chr(39))}`"
             for cell in failures
         )
+    shaped = [cell for cell in cells if cell.capture.shape]
+    if shaped:
+        # The counts are in the artifact too, which not every reader can open.
+        lines.extend(["", "Response parts:", ""])
+        lines.extend(
+            f"- {cell.forecast.forecaster} / {cell.forecast.setup.value} / "
+            f"{cell.forecast.question_id}: "
+            + ", ".join(f"`{name}` {count}" for name, count in sorted(cell.capture.shape.items()))
+            for cell in shaped
+        )
     return "\n".join(lines) + "\n"
