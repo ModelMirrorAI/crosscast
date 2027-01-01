@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 from crosscast import signin
@@ -56,12 +57,19 @@ def read(turns: list[dict[str, Any]], model: str) -> Reply:
     listed: list[tuple[str, str | None]] = []
     cited: set[str] = set()
     closing: list[str] = []
+    shape: Counter[str] = Counter()
     reply = Reply(model_version=turns[-1].get("model") or model, raw=turns)
     for block in (block for turn in turns for block in turn.get("content") or []):
         kind = block.get("type")
+        shape[f"block:{kind}"] += 1
+        nested = block.get("content")
+        for item in nested if isinstance(nested, list) else [nested]:
+            if isinstance(item, dict):
+                shape[f"in:{kind}:{item.get('type')}"] += 1
         if kind == "text":
             closing.append(block.get("text") or "")
             for citation in block.get("citations") or []:
+                shape[f"citation:{citation.get('type')}"] += 1
                 if citation.get("url"):
                     cited.add(citation["url"])
                     listed.append((citation["url"], citation.get("title")))
@@ -94,5 +102,6 @@ def read(turns: list[dict[str, Any]], model: str) -> Reply:
         "search": tokens["web_search_requests"],
     }
     reply.queries = queries
+    reply.shape = dict(shape)
     reply.sources = merge_sources(listed, cited)
     return reply

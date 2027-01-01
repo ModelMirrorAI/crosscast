@@ -64,6 +64,9 @@ class Capture(BaseModel):
     cited: int
     page_text: bool
     reasoning_summary: bool
+    # The kinds of part the response held and how many of each, where the
+    # runner counts them: it shows a field the reader does not yet read.
+    shape: dict[str, int] = {}
 
 
 @dataclass(frozen=True)
@@ -258,6 +261,7 @@ def _run_cell(
             cited=sum(source.cited for source in reply.sources),
             page_text=reply.page_text,
             reasoning_summary=reply.reasoning_summary,
+            shape=reply.shape,
         )
         response = serialize.dumps({"response": reply.raw})
         transcript = hashlib.sha256(response.encode("utf-8")).hexdigest()

@@ -133,6 +133,11 @@ def test_anthropic_reads_searches_fetches_citations_and_summed_usage() -> None:
         "search": 1,
     }
     assert reply.tokens["web_fetch_requests"] == 1
+    # The kinds of part are counted by name, so an unread field shows up.
+    assert reply.shape["block:text"] >= 1
+    assert reply.shape["citation:web_search_result_location"] == 1
+    assert reply.shape["in:web_search_tool_result:web_search_result"] == 2
+    assert all(isinstance(count, int) for count in reply.shape.values())
 
 
 def test_anthropic_marks_a_refusal() -> None:

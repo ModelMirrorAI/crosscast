@@ -97,8 +97,9 @@ Each forecaster and question yields a cell in the layout
 [data-model.md](data-model.md) gives for a live forecast, plus a
 `capture.json` that says why a forecast is not `ok` and which optional outputs
 came back: search queries, listed and cited sources, page text and a reasoning
-summary. A model the account may not use, an answer that cannot be parsed and a
-question skipped for the spend cap are each a forecast with status `failed` or
+summary. For Anthropic it also counts the kinds of part the response held, by
+name only, which shows a field the reader does not yet read. A model the
+account may not use, an answer that cannot be parsed and a question skipped for the spend cap are each a forecast with status `failed` or
 `refused` and the reason, so they do not fail the run. A provider's job fails
 only when no forecast in it is `ok`, which means the job is broken and not a
 model, or that it was started with nothing it could do.
