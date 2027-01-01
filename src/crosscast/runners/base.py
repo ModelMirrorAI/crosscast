@@ -104,6 +104,9 @@ class Reply:
     sources: list[Source] = field(default_factory=list)
     reasoning_summary: bool = False
     page_text: bool = False
+    # False where the response marks no source as cited, so that an unmarked
+    # source is not read as an unused one.
+    marks_citations: bool = True
     # How many of each kind of part the response held, by the provider's own
     # names for them. Names and counts only, never what a part says.
     shape: dict[str, int] = field(default_factory=dict)

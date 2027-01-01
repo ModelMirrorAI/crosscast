@@ -61,7 +61,8 @@ class Capture(BaseModel):
     cost_basis: Literal["provider", "list-price", "none"]
     queries: int
     sources: int
-    cited: int
+    # None where the response marks no source as cited at all.
+    cited: int | None
     page_text: bool
     reasoning_summary: bool
     # The kinds of part the response held and how many of each, where the
@@ -258,7 +259,9 @@ def _run_cell(
             cost_basis=basis,
             queries=len(reply.queries),
             sources=len(reply.sources),
-            cited=sum(source.cited for source in reply.sources),
+            cited=(
+                sum(source.cited for source in reply.sources) if reply.marks_citations else None
+            ),
             page_text=reply.page_text,
             reasoning_summary=reply.reasoning_summary,
             shape=reply.shape,
@@ -415,7 +418,7 @@ def report(cells: list[Cell]) -> str:
             f"| {_mean([float(usage.search_count) for usage in usages])} "
             f"| {_yes(any(cell.capture.queries for cell in answered))} "
             f"| {_mean([float(cell.capture.sources) for cell in answered])} "
-            f"| {_mean([float(cell.capture.cited) for cell in answered])} "
+            f"| {_mean([float(c.capture.cited) for c in answered if c.capture.cited is not None])} "
             f"| {_yes(any(cell.capture.page_text for cell in answered))} "
             f"| {_yes(any(cell.capture.reasoning_summary for cell in answered))} |"
         )

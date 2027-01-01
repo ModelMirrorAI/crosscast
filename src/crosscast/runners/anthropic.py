@@ -111,4 +111,7 @@ def read(turns: list[dict[str, Any]], model: str) -> Reply:
     reply.queries = queries
     reply.shape = dict(shape)
     reply.sources = merge_sources(listed, cited)
+    # Claude's current search tool passes results through code execution and
+    # attaches no citation to what it then writes, so none is the usual case.
+    reply.marks_citations = bool(cited)
     return reply

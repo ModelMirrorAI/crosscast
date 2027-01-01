@@ -238,6 +238,22 @@ def test_a_reply_that_cannot_be_recorded_is_a_failed_forecast_and_the_lane_goes_
     assert {"capture.json", "forecast.json"} <= {path.name for path in directory.iterdir()}
 
 
+def test_a_response_that_marks_no_citations_has_no_cited_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def runner(*args: Any) -> Reply:
+        reply = chat_reply()
+        reply.marks_citations = False
+        return reply
+
+    monkeypatch.setitem(trial.CHAT, Provider.OPENAI, runner)
+    cell, _ = cell_of(tmp_path, forecaster(), Setup.NATIVE)
+    assert cell.capture.sources == 1 and cell.capture.cited is None
+    row = next(line for line in trial.report([cell]).splitlines() if "example-chat" in line)
+    # Sources are counted; the cited column is empty, not zero.
+    assert row.split(" | ")[10:12] == ["1.00", "-"]
+
+
 def test_a_refusal_is_recorded_as_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     reply = chat_reply()
     reply.refused = True
