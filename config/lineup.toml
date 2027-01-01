@@ -114,22 +114,11 @@ model = "gemini-4-neon"
 setups = ["native"]
 price = { input = 3.0, output = 15.0, search = 14.0 }
 
-# Vertex AI offers Helium to verified enterprise customers only. Hydrogen is
-# the model it replaced and holds the slot if Helium is refused, so a trial
-# calls both.
 [[forecaster]]
 id = "google-helium"
 provider = "google"
 kind = "chat"
 model = "gemini-helium"
-setups = ["native"]
-price = { input = 1.50, output = 7.50, search = 14.0 }
-
-[[forecaster]]
-id = "google-hydrogen"
-provider = "google"
-kind = "chat"
-model = "gemini-4-hydrogen"
 setups = ["native"]
 price = { input = 1.50, output = 7.50, search = 14.0 }
 
@@ -157,7 +146,8 @@ price = { input = 0.10 }
 id = "deepseek-flash"
 provider = "openrouter"
 kind = "chat"
-model = "deepseek/deepseek-v4.1-flash"
+# The dated snapshot: the undated id is not pinned to one.
+model = "deepseek/deepseek-v4.1-flash-1214"
 setups = ["tools-off", "host-search"]
 options = { search_engine = "exa" }
 
@@ -181,7 +171,7 @@ options = { search_engine = "exa" }
 id = "typesafe-jev"
 provider = "openrouter"
 kind = "decision"
-model = "typesafe/jev-1.14"
+model = "typesafe/jev-1.16"
 setups = ["tools-off"]
 
 [[forecaster]]

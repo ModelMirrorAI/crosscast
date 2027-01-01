@@ -429,7 +429,7 @@ def test_openrouter_exchanges_a_fresh_token_for_every_call() -> None:
 def test_openrouter_decision_sends_the_state_and_reads_the_probability() -> None:
     http, seen = openrouter_http(
         {
-            "model": "typesafe/jev-1.14",
+            "model": "typesafe/jev-1.16",
             "answers": {"forecast": {"type": "noul", "noul": 0.82, "confidence": 0.82}},
             "usage": {"input_tokens": 400, "output_tokens": 0, "cost": 0.00002},
         }

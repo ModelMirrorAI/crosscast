@@ -83,7 +83,7 @@ It spends money, so it is started by hand:
 
 ```bash
 gh workflow run trial.yml --ref staging
-gh workflow run trial.yml --ref staging -f forecasters=google-helium,google-hydrogen -f questions=1
+gh workflow run trial.yml --ref staging -f forecasters=google-helium,google-decision -f questions=1
 ```
 
 | Input | Default | Meaning |
