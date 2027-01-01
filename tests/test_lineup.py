@@ -29,9 +29,8 @@ def test_the_committed_lineup_loads_with_every_planned_forecaster() -> None:
     }
     chat = [f for f in loaded.forecaster if f.kind is Kind.CHAT]
     decision = [f for f in loaded.forecaster if f.kind is Kind.DECISION]
-    # Sixteen chat models and Hydrogen standing by for Helium, five decision
-    # models, and FutureSearch at both efforts.
-    assert len(chat) == 17
+    # Sixteen chat models, five decision models, and FutureSearch at both efforts.
+    assert len(chat) == 16
     assert len(decision) == 5
     assert [f.id for f in by_provider[Provider.FUTURESEARCH]] == [
         "futuresearch",

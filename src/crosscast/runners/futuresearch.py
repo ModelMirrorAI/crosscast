@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
+
 from crosscast import signin
 from crosscast.lineup import Forecaster
 from crosscast.models import Question
@@ -20,7 +22,8 @@ TASK = "Forecast the probability that the question resolves yes."
 POLL_SECONDS = 15.0
 # The longest a task is waited for; FutureSearch quotes ten minutes at high effort.
 MAX_WAIT_SECONDS = 1500.0
-COST_POLLS = 8
+# A bill can settle minutes after its task ends, so it is waited for as long again.
+COST_POLLS = 24
 _ENDED = {"completed", "failed", "revoked"}
 
 
@@ -62,15 +65,38 @@ def _settled_cost(ctx: Context, task_id: str) -> float | None:
     return None
 
 
+def _balance(ctx: Context) -> float | None:
+    billing = _call(ctx, "GET", "/billing")
+    balance = billing.get("current_balance_dollars") if isinstance(billing, dict) else None
+    return float(balance) if number(balance) else None
+
+
+def _drawn(ctx: Context, before: float | None) -> float | None:
+    """What left the balance since ``before``, where the task's own bill never settled.
+
+    Questions are forecast one at a time, so the fall in the balance across
+    one task is that task's charge. No fall means the charge has not landed
+    yet, which says nothing about its size.
+    """
+    if before is None:
+        return None
+    try:
+        after = _balance(ctx)
+    except (CallError, httpx.HTTPError):
+        return None
+    if after is None or after >= before:
+        return None
+    return round(before - after, 4)
+
+
 def forecast(forecaster: Forecaster, question: Question, ctx: Context) -> Reply:
     worst_case = forecaster.number("max_cost_usd", 5.0)
     if ctx.cap is None:
         raise CapReached("not run: FutureSearch is called only under a spend cap")
     ctx.cap.reserve(worst_case)
     try:
-        billing = _call(ctx, "GET", "/billing")
-        balance = billing.get("current_balance_dollars") if isinstance(billing, dict) else None
-        if isinstance(balance, int | float) and balance < worst_case:
+        balance = _balance(ctx)
+        if balance is not None and balance < worst_case:
             raise CapReached(
                 f"not run: the balance is below the ${worst_case:.2f} one question can cost"
             )
@@ -108,6 +134,8 @@ def forecast(forecaster: Forecaster, question: Question, ctx: Context) -> Reply:
         status = _wait(ctx, task_id)
         result = _call(ctx, "GET", f"/tasks/{task_id}/result")
         cost = _settled_cost(ctx, task_id)
+        if cost is None:
+            cost = _drawn(ctx, balance)
     finally:
         ctx.cap.settle(cost, worst_case)
     return read(status, result, cost, forecaster.model)
