@@ -65,6 +65,7 @@ def chat_reply(message: str = ANSWER) -> Reply:
         queries=["a query"],
         sources=[Source(url="https://a.example", title="A", cited=True)],
         reasoning_summary=True,
+        shape={"block:text": 1},
     )
 
 
@@ -142,7 +143,13 @@ def test_an_ok_chat_forecast_writes_a_full_cell_outside_the_data_directory(
         cited=1,
         page_text=False,
         reasoning_summary=True,
+        shape={"block:text": 1},
     )
+    stored = (directory / paths.CAPTURE_FILE).read_text()
+    assert trial.Capture.model_validate_json(stored).shape == {"block:text": 1}
+    # A capture written before the count existed still reads.
+    earlier = json.dumps({k: v for k, v in json.loads(stored).items() if k != "shape"})
+    assert trial.Capture.model_validate_json(earlier).shape == {}
 
     raw = paths.cell_dir(tmp_path / "raw", written.question_id, entry.id, Setup.NATIVE, ROUND)
     response = (raw / paths.RESPONSE_FILE).read_bytes()

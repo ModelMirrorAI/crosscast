@@ -135,6 +135,20 @@ def test_anthropic_reads_searches_fetches_citations_and_summed_usage() -> None:
     assert reply.tokens["web_fetch_requests"] == 1
     # The kinds of part are counted by name, so an unread field shows up.
     assert reply.shape["block:text"] >= 1
+    assert not any(len(key) > 200 for key in reply.shape)
+    parts: list[dict[str, Any]] = [
+        {"type": "text", "text": "x"},
+        {"type": "r", "content": "page text"},
+        {"type": "web_search_tool_result", "content": {"type": "e", "error_code": "too_long"}},
+    ]
+    odd = {"content": parts}
+    assert anthropic.read([ANSWER_TURN | odd], "m").shape == {
+        "block:text": 1,
+        "block:r": 1,
+        "block:web_search_tool_result": 1,
+        "in:web_search_tool_result:e": 1,
+        "error:web_search_tool_result:too_long": 1,
+    }
     assert reply.shape["citation:web_search_result_location"] == 1
     assert reply.shape["in:web_search_tool_result:web_search_result"] == 2
     assert all(isinstance(count, int) for count in reply.shape.values())
