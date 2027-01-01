@@ -369,6 +369,8 @@ def test_the_report_shows_each_forecaster_and_every_failure(
     ]
     assert "Recorded cost of every call: $6.04." in text
     assert "- example-chat / native / q-second: failed, `no JSON answer" in text
+    assert "Response parts:" in text
+    assert "- example-chat / native / q-second: `block:text` 1" in text
 
 
 def test_cli_and_lineup_name_the_same_providers() -> None:

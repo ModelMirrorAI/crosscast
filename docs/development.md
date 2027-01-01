@@ -107,8 +107,9 @@ model, or that it was started with nothing it could do.
 
 A trial's cells are rehearsals. They are written outside `data/`, uploaded as
 run artifacts for 30 days, and summarized in the run's `report` job: one row
-per forecaster and setup, then every forecast that is not `ok`. The raw
-provider responses go to the staging bucket under
+per forecaster and setup, then every forecast that is not `ok`, then the
+parts each counted response held. The raw provider responses go to the
+staging bucket under
 `trial/<run id>/<attempt>/raw/` and into no artifact, and each `forecast.json`
 carries the hash of its own.
 
