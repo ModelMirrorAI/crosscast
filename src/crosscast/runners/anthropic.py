@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 from crosscast import signin
@@ -41,6 +42,11 @@ def chat(forecaster: Forecaster, setup: Setup, prompt: str, ctx: Context) -> Rep
     return read(turns, forecaster.model)
 
 
+def _name(value: Any) -> str:
+    """A provider's name for a kind of part, and never anything longer."""
+    return value[:64] if isinstance(value, str) else type(value).__name__
+
+
 def read(turns: list[dict[str, Any]], model: str) -> Reply:
     """Build the reply from the turns of one request, in order."""
     tokens: dict[str, int] = {}
@@ -56,12 +62,21 @@ def read(turns: list[dict[str, Any]], model: str) -> Reply:
     listed: list[tuple[str, str | None]] = []
     cited: set[str] = set()
     closing: list[str] = []
+    shape: Counter[str] = Counter()
     reply = Reply(model_version=turns[-1].get("model") or model, raw=turns)
     for block in (block for turn in turns for block in turn.get("content") or []):
         kind = block.get("type")
+        shape[f"block:{_name(kind)}"] += 1
+        nested = block.get("content")
+        for item in nested if isinstance(nested, list) else [nested]:
+            if isinstance(item, dict):
+                shape[f"in:{_name(kind)}:{_name(item.get('type'))}"] += 1
+                if "error_code" in item:
+                    shape[f"error:{_name(kind)}:{_name(item['error_code'])}"] += 1
         if kind == "text":
             closing.append(block.get("text") or "")
             for citation in block.get("citations") or []:
+                shape[f"citation:{_name(citation.get('type'))}"] += 1
                 if citation.get("url"):
                     cited.add(citation["url"])
                     listed.append((citation["url"], citation.get("title")))
@@ -94,5 +109,6 @@ def read(turns: list[dict[str, Any]], model: str) -> Reply:
         "search": tokens["web_search_requests"],
     }
     reply.queries = queries
+    reply.shape = dict(shape)
     reply.sources = merge_sources(listed, cited)
     return reply

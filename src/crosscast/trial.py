@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from crosscast import answer, ids, paths, serialize
 from crosscast.lineup import Forecaster, Kind, Provider
@@ -64,6 +64,9 @@ class Capture(BaseModel):
     cited: int
     page_text: bool
     reasoning_summary: bool
+    # The kinds of part the response held and how many of each, where the
+    # runner counts them: it shows a kind of part the reader does not yet read.
+    shape: dict[str, int] = Field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -258,6 +261,7 @@ def _run_cell(
             cited=sum(source.cited for source in reply.sources),
             page_text=reply.page_text,
             reasoning_summary=reply.reasoning_summary,
+            shape=reply.shape,
         )
         response = serialize.dumps({"response": reply.raw})
         transcript = hashlib.sha256(response.encode("utf-8")).hexdigest()
