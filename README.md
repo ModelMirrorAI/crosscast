@@ -26,7 +26,7 @@ that changes.
 | `config/` | The forecasters a run calls, and the test questions a staging trial asks |
 | `prompts/` | The prompts forecasters receive |
 | `schemas/` | JSON Schema for each record, generated from the models |
-| `docs/` | The data model, the development and work cycles, and the freeze record |
+| `docs/` | The data model, the question selection rules, the development and work cycles, and the freeze record |
 | `scripts/gate.sh` | The checks every change must pass |
 | `.github/` | CI, code owners and dependency updates |
 
