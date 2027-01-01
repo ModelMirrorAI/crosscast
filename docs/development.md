@@ -23,7 +23,8 @@ staging  ──●──●────●────●────●──�
   whose changes wait for the maintainer's review even into `staging`.
 - **Freeze record.** A change to question selection, prompts, the model lineup
   or scoring lands as a dated entry in [freeze-record.md](freeze-record.md)
-  before the round it affects.
+  before the round it affects. The selection rules are in
+  [question-selection.md](question-selection.md).
 
 ## Changing things around a round
 
