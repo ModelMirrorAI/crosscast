@@ -480,7 +480,10 @@ class Service:
         polls: int = 2,
         outcome: str = "completed",
         cost: float | None = 1.75,
+        charged: float = 0.0,
     ) -> None:
+        # What the balance falls by once a task is submitted.
+        self.charged = charged
         self.balance = balance
         self.polls = polls
         self.outcome = outcome
@@ -493,7 +496,8 @@ class Service:
         self.requests.append((request.method, path, body))
         assert request.headers["Authorization"] == "Bearer fs-" + SECRET
         if path == "/billing":
-            return httpx.Response(200, json={"current_balance_dollars": self.balance})
+            balance = self.balance - (self.charged if "/operations/forecast" in self.paths() else 0)
+            return httpx.Response(200, json={"current_balance_dollars": balance})
         if path == "/sessions":
             return httpx.Response(200, json={"session_id": "session-1"})
         if path == "/operations/forecast":
@@ -633,6 +637,18 @@ def test_a_submit_that_never_answers_still_counts_against_the_cap() -> None:
     assert cap.spent_usd == 3.0
     with pytest.raises(CapReached):
         futuresearch.forecast(entry, make_question(), context(http, cap))
+
+
+def test_a_bill_that_never_settles_is_read_from_the_fall_in_the_balance() -> None:
+    service = Service(cost=None, charged=2.4)
+    cap = SpendCap(12.0)
+    reply = futuresearch.forecast(
+        forecaster("futuresearch", "service", **LOW),
+        make_question(),
+        context(service.client(), cap),
+    )
+    assert reply.cost_usd == 2.4
+    assert cap.spent_usd == 2.4
 
 
 def test_a_cost_route_that_fails_counts_at_the_worst_case() -> None:
