@@ -112,7 +112,18 @@ per forecaster and setup, then every forecast that is not `ok`, then the
 parts each counted response held. The raw provider responses go to the
 staging bucket under
 `trial/<run id>/<attempt>/raw/` and into no artifact, and each `forecast.json`
-carries the hash of its own.
+carries the hash of its own. Each is stored with the request that was sent
+for it, settings and prompt included, and with what names the call to its
+provider: the provider's request ids and the client library's version. No
+response repeats these, and a later question to a provider about one call
+needs them.
+
+Two requests ask for more than an answer. OpenAI is asked for what each
+search returned, which gives every listed page a title; a model that does not
+offer it is asked again without. Gemini names each page by a forwarding link
+on Google's own host, so a trial asks that host where each link leads and
+records the page's own address, without opening the page. A link that gives
+no address stays as it is.
 
 **Cost.** OpenRouter and FutureSearch report what each call cost, and that
 figure is recorded as it stands. Anthropic, OpenAI and Google report token and

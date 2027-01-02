@@ -8,6 +8,8 @@ from types import SimpleNamespace
 from typing import Any
 
 import httpx
+import httpx2
+import openai as openai_sdk
 import pytest
 
 from crosscast import signin
@@ -183,6 +185,11 @@ def test_anthropic_sends_a_paused_turn_back_and_asks_for_the_native_tools(
     assert [tool["name"] for tool in requests[0]["tools"]] == ["web_search", "web_fetch"]
     assert requests[0]["thinking"] == {"type": "adaptive", "display": "summarized"}
     assert reply.raw == [SEARCH_TURN, ANSWER_TURN]
+    # The request is kept as it was first sent, with one id for each turn.
+    assert reply.request["messages"] == [{"role": "user", "content": "the prompt"}]
+    assert reply.request["tools"] == requests[0]["tools"]
+    assert reply.call["library"] == "anthropic"
+    assert reply.call["request_ids"] == [None, None]
 
 
 # --- OpenAI -------------------------------------------------------------------
@@ -251,8 +258,76 @@ def test_openai_asks_for_search_and_the_full_source_list(monkeypatch: pytest.Mon
     openai.chat(forecaster("openai"), Setup.NATIVE, "the prompt", context())
     openai.chat(forecaster("openai"), Setup.TOOLS_OFF, "the prompt", context())
     assert requests[0]["tools"] == [{"type": "web_search"}]
-    assert requests[0]["include"] == ["web_search_call.action.sources"]
+    assert requests[0]["include"] == ["web_search_call.action.sources", "web_search_call.results"]
     assert "tools" not in requests[1]
+
+
+def test_openai_records_the_request_and_its_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    response = Dumped(RESPONSE)
+    response._request_id = "req-7"  # type: ignore[attr-defined]
+    client = SimpleNamespace(responses=SimpleNamespace(create=lambda **request: response))
+    monkeypatch.setattr(signin, "openai_client", lambda env, http: client)
+    reply = openai.chat(forecaster("openai"), Setup.NATIVE, "the prompt", context())
+    assert reply.request["input"] == "the prompt"
+    assert reply.request["reasoning"] == {"summary": "auto"}
+    assert reply.call["request_ids"] == ["req-7"]
+    assert reply.call["library"] == "openai"
+
+
+def test_openai_asks_again_without_the_results_a_model_does_not_offer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    includes: list[list[str]] = []
+
+    def create(**request: Any) -> Dumped:
+        includes.append(list(request.get("include", [])))
+        if "web_search_call.results" in request.get("include", []):
+            refused = httpx2.Response(400, request=httpx2.Request("POST", "https://api.example"))
+            raise openai_sdk.BadRequestError("unknown include", response=refused, body=None)
+        return Dumped(RESPONSE)
+
+    client = SimpleNamespace(responses=SimpleNamespace(create=create))
+    monkeypatch.setattr(signin, "openai_client", lambda env, http: client)
+    reply = openai.chat(forecaster("openai"), Setup.NATIVE, "the prompt", context())
+    assert includes == [
+        ["web_search_call.action.sources", "web_search_call.results"],
+        ["web_search_call.action.sources"],
+    ]
+    # The record shows the request that was answered.
+    assert reply.request["include"] == ["web_search_call.action.sources"]
+    assert reply.final_message == '{"probability": 0.6}'
+
+
+def test_openai_without_search_does_not_ask_twice(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, Any]] = []
+
+    def create(**request: Any) -> Dumped:
+        calls.append(request)
+        refused = httpx2.Response(400, request=httpx2.Request("POST", "https://api.example"))
+        raise openai_sdk.BadRequestError("no such model", response=refused, body=None)
+
+    client = SimpleNamespace(responses=SimpleNamespace(create=create))
+    monkeypatch.setattr(signin, "openai_client", lambda env, http: client)
+    with pytest.raises(openai_sdk.BadRequestError):
+        openai.chat(forecaster("openai"), Setup.TOOLS_OFF, "the prompt", context())
+    assert len(calls) == 1
+
+
+def test_openai_reads_the_title_of_each_search_result() -> None:
+    searched = {
+        "type": "web_search_call",
+        "action": {"type": "search", "query": "q"},
+        "results": [
+            {"type": "text", "url": "https://b.example/2", "title": "B2", "snippet": "..."},
+            {"type": "text", "url": "https://b.example/3", "title": "B3", "snippet": "..."},
+        ],
+    }
+    reply = openai.read_chat(RESPONSE | {"output": [*RESPONSE["output"], searched]}, "m")
+    assert [(s.url, s.title, s.cited) for s in reply.sources] == [
+        ("https://b.example/1", "B1", True),
+        ("https://b.example/2", "B2", False),
+        ("https://b.example/3", "B3", False),
+    ]
 
 
 def test_openai_decision_returns_the_predicate_probability(
@@ -359,8 +434,12 @@ def test_google_calls_vertex_with_search_grounding(monkeypatch: pytest.MonkeyPat
         decisions=SimpleNamespace(create=create),
     )
     monkeypatch.setattr(signin, "google_client", lambda env: client)
-    google.chat(forecaster("google"), Setup.NATIVE, "the prompt", context())
+    chat = google.chat(forecaster("google"), Setup.NATIVE, "the prompt", context())
     assert requests[0]["config"]["tools"] == [{"google_search": {}}]
+    assert chat.request["contents"] == "the prompt"
+    assert chat.request["config"]["tools"] == [{"google_search": {}}]
+    # Addresses that are not forwarding links are asked nothing.
+    assert chat.call == {**chat.call, "library": "google-genai", "resolved_links": {}}
     assert requests[0]["config"]["thinking_config"] == {"include_thoughts": True}
 
     reply = google.decide(forecaster("google", "decision"), "the state", "It is yes.", context())
@@ -368,6 +447,73 @@ def test_google_calls_vertex_with_search_grounding(monkeypatch: pytest.MonkeyPat
     assert reply.probability == 0.1
     assert reply.model_version == "m-1"
     assert reply.billable == {"input": 250}
+
+
+FORWARD = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/"
+
+
+def test_google_names_a_page_by_the_address_its_forwarding_link_leads_to() -> None:
+    asked: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append((request.method, str(request.url)))
+        if request.url.path.endswith("/one"):
+            return httpx.Response(302, headers={"location": "https://c.example/real"})
+        if request.url.path.endswith("/get-only"):
+            if request.method == "HEAD":
+                return httpx.Response(405)
+            return httpx.Response(302, headers={"location": "https://c.example/got"})
+        if request.url.path.endswith("/odd"):
+            return httpx.Response(302, headers={"location": "javascript:void(0)"})
+        return httpx.Response(404)
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    links = [
+        FORWARD + "one",
+        FORWARD + "one",
+        FORWARD + "get-only",
+        FORWARD + "gone",
+        FORWARD + "odd",
+        "https://elsewhere.example/grounding-api-redirect/one",
+        "http://vertexaisearch.cloud.google.com/grounding-api-redirect/one",
+    ]
+    resolved = google.resolve(links, http)
+    assert resolved == {
+        FORWARD + "one": "https://c.example/real",
+        FORWARD + "get-only": "https://c.example/got",
+    }
+    # Only the forwarding host is asked, once for each link, and nothing is followed.
+    assert {url for _, url in asked} == {
+        FORWARD + name for name in ("one", "get-only", "gone", "odd")
+    }
+    assert ("GET", FORWARD + "one") not in asked
+
+    grounded = {
+        "candidates": [
+            {
+                "grounding_metadata": {
+                    "grounding_chunks": [
+                        {"web": {"uri": FORWARD + "one", "title": "c.example"}},
+                        {"web": {"uri": FORWARD + "gone", "title": "d.example"}},
+                    ],
+                    "grounding_supports": [{"grounding_chunk_indices": [0]}],
+                }
+            }
+        ]
+    }
+    reply = google.read_chat(grounded, "m", resolved)
+    assert [(s.url, s.cited) for s in reply.sources] == [
+        ("https://c.example/real", True),
+        (FORWARD + "gone", False),
+    ]
+
+
+def test_google_leaves_a_link_that_cannot_be_reached() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route")
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    assert google.resolve([FORWARD + "one"], http) == {}
 
 
 # --- OpenRouter ---------------------------------------------------------------
@@ -572,6 +718,8 @@ def test_futuresearch_submits_one_question_and_records_probability_rationale_and
     assert reply.final_message == "Because of the data."
     assert reply.cost_usd == 1.75
     assert cap.spent_usd == 1.75
+    assert reply.request == submitted
+    assert reply.call["session_id"] == "session-1" and reply.call["task_id"]
 
 
 def test_futuresearch_is_not_called_once_the_cap_could_be_passed() -> None:

@@ -4,12 +4,26 @@ from __future__ import annotations
 
 from typing import Any
 
+import openai as sdk
+
 from crosscast import signin
 from crosscast.lineup import Forecaster
 from crosscast.models import Setup
-from crosscast.runners.base import CALL_TIMEOUT_SECONDS, Context, Reply, merge_sources, number
+from crosscast.runners.base import (
+    CALL_TIMEOUT_SECONDS,
+    Context,
+    Reply,
+    library,
+    merge_sources,
+    number,
+    request_id,
+)
 
 QUESTION_NAME = "forecast"
+# Without the first the response names only the pages the answer cites. The
+# second adds what each search returned: a title and a snippet for each page.
+SOURCES = "web_search_call.action.sources"
+RESULTS = "web_search_call.results"
 
 
 def chat(forecaster: Forecaster, setup: Setup, prompt: str, ctx: Context) -> Reply:
@@ -19,10 +33,20 @@ def chat(forecaster: Forecaster, setup: Setup, prompt: str, ctx: Context) -> Rep
         request["reasoning"] = {"summary": "auto"}
     if setup is Setup.NATIVE:
         request["tools"] = [{"type": "web_search"}]
-        # Without this the response names only the pages the answer cites.
-        request["include"] = ["web_search_call.action.sources"]
-    response = client.responses.create(timeout=CALL_TIMEOUT_SECONDS, **request)
-    return read_chat(response.model_dump(mode="json"), forecaster.model)
+        request["include"] = [SOURCES, RESULTS]
+    try:
+        response = client.responses.create(timeout=CALL_TIMEOUT_SECONDS, **request)
+    except sdk.BadRequestError:
+        if RESULTS not in request.get("include", []):
+            raise
+        # A model that does not offer the results is asked again without them,
+        # so that an extra never costs the forecast.
+        request["include"] = [SOURCES]
+        response = client.responses.create(timeout=CALL_TIMEOUT_SECONDS, **request)
+    reply = read_chat(response.model_dump(mode="json"), forecaster.model)
+    reply.request = request
+    reply.call = {**library("openai"), "request_ids": [request_id(response)]}
+    return reply
 
 
 def read_chat(data: dict[str, Any], model: str) -> Reply:
@@ -39,6 +63,9 @@ def read_chat(data: dict[str, Any], model: str) -> Reply:
                 if isinstance(query, str) and query not in reply.queries:
                     reply.queries.append(query)
             listed.extend((s["url"], None) for s in action.get("sources") or [] if s.get("url"))
+            listed.extend(
+                (r["url"], r.get("title")) for r in item.get("results") or [] if r.get("url")
+            )
             if action.get("type") == "open_page" and action.get("url"):
                 listed.append((action["url"], None))
         elif kind == "reasoning":
@@ -79,13 +106,16 @@ def read_chat(data: dict[str, Any], model: str) -> Reply:
 
 def decide(forecaster: Forecaster, state: str, statement: str, ctx: Context) -> Reply:
     client = signin.openai_client(ctx.env, ctx.http)
-    response = client.decisions.create(
-        model=forecaster.model,
-        input=state,
-        questions=[{"type": "predicate", "name": QUESTION_NAME, "instructions": statement}],
-        timeout=CALL_TIMEOUT_SECONDS,
-    )
-    return read_decision(response.model_dump(mode="json"), forecaster.model)
+    request: dict[str, Any] = {
+        "model": forecaster.model,
+        "input": state,
+        "questions": [{"type": "predicate", "name": QUESTION_NAME, "instructions": statement}],
+    }
+    response = client.decisions.create(timeout=CALL_TIMEOUT_SECONDS, **request)
+    reply = read_decision(response.model_dump(mode="json"), forecaster.model)
+    reply.request = request
+    reply.call = {**library("openai"), "request_ids": [request_id(response)]}
+    return reply
 
 
 def read_decision(data: dict[str, Any], model: str) -> Reply:

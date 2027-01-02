@@ -58,6 +58,8 @@ def chat_reply(message: str = ANSWER) -> Reply:
     return Reply(
         model_version="m-1-20261201",
         raw={"id": "resp-1"},
+        request={"model": "m-1", "sent": TODAY},
+        call={"request_ids": ["req-1"]},
         final_message=message,
         tokens={"input_tokens": 1_000_000, "output_tokens": 100_000},
         billable={"input": 1_000_000, "output": 100_000, "search": 2},
@@ -153,7 +155,11 @@ def test_an_ok_chat_forecast_writes_a_full_cell_outside_the_data_directory(
 
     raw = paths.cell_dir(tmp_path / "raw", written.question_id, entry.id, Setup.NATIVE, ROUND)
     response = (raw / paths.RESPONSE_FILE).read_bytes()
-    assert json.loads(response) == {"response": {"id": "resp-1"}}
+    assert json.loads(response) == {
+        "request": {"model": "m-1", "sent": "2026-12-31"},
+        "call": {"request_ids": ["req-1"]},
+        "response": {"id": "resp-1"},
+    }
     assert written.transcript_sha256 == hashlib.sha256(response).hexdigest()
     # The raw response is kept apart from the records, for object storage only.
     assert not list((tmp_path / "out").rglob(paths.RESPONSE_FILE))

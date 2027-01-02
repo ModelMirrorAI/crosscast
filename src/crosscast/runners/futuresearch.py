@@ -114,22 +114,18 @@ def forecast(forecaster: Forecaster, question: Question, ctx: Context) -> Reply:
         "background": f"Resolution source: {question.resolution_source}",
     }
     cost: float | None = None
+    body = {
+        "input": [row],
+        "task": TASK,
+        "forecast_type": "binary",
+        "session_id": session_id,
+        "effort_level": forecaster.text("effort", "high"),
+        "world_model": forecaster.text("world_model", "off"),
+    }
     try:
         # From here a task may exist whatever the submit call reports back, so
         # every way out settles: at the bill, or at the full reserve without one.
-        submitted = _call(
-            ctx,
-            "POST",
-            "/operations/forecast",
-            {
-                "input": [row],
-                "task": TASK,
-                "forecast_type": "binary",
-                "session_id": session_id,
-                "effort_level": forecaster.text("effort", "high"),
-                "world_model": forecaster.text("world_model", "off"),
-            },
-        )
+        submitted = _call(ctx, "POST", "/operations/forecast", body)
         task_id = str(submitted["task_id"])
         status = _wait(ctx, task_id)
         result = _call(ctx, "GET", f"/tasks/{task_id}/result")
@@ -138,7 +134,10 @@ def forecast(forecaster: Forecaster, question: Question, ctx: Context) -> Reply:
             cost = _drawn(ctx, balance)
     finally:
         ctx.cap.settle(cost, worst_case)
-    return read(status, result, cost, forecaster.model)
+    reply = read(status, result, cost, forecaster.model)
+    reply.request = body
+    reply.call = {"session_id": session_id, "task_id": task_id}
+    return reply
 
 
 def _wait(ctx: Context, task_id: str) -> dict[str, Any]:

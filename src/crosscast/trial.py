@@ -14,13 +14,14 @@ status and the reason beside it.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -158,6 +159,16 @@ def _settle(
     return Status.OK, parsed.probability, None, parsed
 
 
+def _plain(value: dict[str, Any]) -> dict[str, Any]:
+    """A request as plain JSON, with anything JSON has no form for written as text.
+
+    A request is recorded for reference, so a value in it that cannot be
+    written never costs the forecast it was sent for.
+    """
+    plain: dict[str, Any] = json.loads(json.dumps(value, default=str))
+    return plain
+
+
 def run_cell(
     forecaster: Forecaster,
     setup: Setup,
@@ -266,7 +277,11 @@ def _run_cell(
             reasoning_summary=reply.reasoning_summary,
             shape=reply.shape,
         )
-        response = serialize.dumps({"response": reply.raw})
+        # The request and the call's ids sit beside the response, because no
+        # response repeats them and nothing else holds them once the run ends.
+        response = serialize.dumps(
+            {"request": _plain(reply.request), "call": _plain(reply.call), "response": reply.raw}
+        )
         transcript = hashlib.sha256(response.encode("utf-8")).hexdigest()
         response_file = (
             paths.cell_dir(raw, question.question_id, forecaster.id, setup, round_id)
