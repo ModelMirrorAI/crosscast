@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date
+from importlib import metadata
 from typing import Any, TypeGuard
 
 import httpx
@@ -110,6 +111,26 @@ class Reply:
     # How many of each kind of part the response held, by the provider's own
     # names for them. Names and counts only, never what a part says.
     shape: dict[str, int] = field(default_factory=dict)
+    # What was asked: the body of the request as it was sent, settings and
+    # prompt included and credentials never. A response does not repeat it.
+    request: dict[str, Any] = field(default_factory=dict)
+    # What identifies the call to its provider and is in no response body: the
+    # provider's ids for it and the client library that made it.
+    call: dict[str, Any] = field(default_factory=dict)
+
+
+def library(package: str) -> dict[str, str]:
+    """The client library a call was made with, and its installed version."""
+    try:
+        return {"library": package, "version": metadata.version(package)}
+    except metadata.PackageNotFoundError:
+        return {"library": package}
+
+
+def request_id(response: Any) -> str | None:
+    """The provider's id for the request behind an SDK response object, where it has one."""
+    value = getattr(response, "_request_id", None)
+    return value if isinstance(value, str) else None
 
 
 def merge_sources(listed: list[tuple[str, str | None]], cited: set[str]) -> list[Source]:

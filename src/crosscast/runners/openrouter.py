@@ -64,7 +64,9 @@ def chat(forecaster: Forecaster, setup: Setup, prompt: str, ctx: Context) -> Rep
     if setup is Setup.HOST_SEARCH:
         engine = forecaster.text("search_engine", "exa")
         body["tools"] = [{"type": "openrouter:web_search", "parameters": {"engine": engine}}]
-    return read_chat(_post("/chat/completions", body, ctx), forecaster.model)
+    reply = read_chat(_post("/chat/completions", body, ctx), forecaster.model)
+    reply.request = body
+    return reply
 
 
 def read_chat(data: dict[str, Any], model: str) -> Reply:
@@ -93,7 +95,9 @@ def decide(forecaster: Forecaster, state: str, statement: str, ctx: Context) -> 
         "questions": {QUESTION_NAME: {"type": "noul", "instructions": statement}},
         "reference_date": ctx.today.isoformat(),
     }
-    return read_decision(_post("/decisions", body, ctx), forecaster.model)
+    reply = read_decision(_post("/decisions", body, ctx), forecaster.model)
+    reply.request = body
+    return reply
 
 
 def read_decision(data: dict[str, Any], model: str) -> Reply:

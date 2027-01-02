@@ -8,7 +8,7 @@ from typing import Any
 from crosscast import signin
 from crosscast.lineup import Forecaster
 from crosscast.models import Setup
-from crosscast.runners.base import Context, Reply, merge_sources
+from crosscast.runners.base import Context, Reply, library, merge_sources
 
 MAX_TOKENS = 32_000
 # The server pauses a long tool loop and expects the turn to be sent back.
@@ -30,16 +30,26 @@ def chat(forecaster: Forecaster, setup: Setup, prompt: str, ctx: Context) -> Rep
         request["tools"] = NATIVE_TOOLS
     messages: list[Any] = [{"role": "user", "content": prompt}]
     turns: list[dict[str, Any]] = []
+    request_ids: list[str | None] = []
     for _ in range(MAX_CONTINUATIONS):
         # Streamed, because the API refuses a long request made any other way.
         with client.messages.stream(messages=messages, **request) as stream:
             message = stream.get_final_message()
+            # The final message is built from the stream's events and carries
+            # no id of its own; the stream holds the one its response came with.
+            sent = getattr(stream, "request_id", None)
         turns.append(message.model_dump(mode="json"))
+        request_ids.append(sent if isinstance(sent, str) else None)
         if message.stop_reason != "pause_turn":
             break
         # The paused turn goes back exactly as the SDK received it.
         messages = [*messages, {"role": "assistant", "content": message.content}]
-    return read(turns, forecaster.model)
+    reply = read(turns, forecaster.model)
+    # A paused turn is sent back as received, so the first request and the
+    # turns together are every request that was made.
+    reply.request = {**request, "messages": [{"role": "user", "content": prompt}]}
+    reply.call = {**library("anthropic"), "request_ids": request_ids}
+    return reply
 
 
 def _name(value: Any) -> str:

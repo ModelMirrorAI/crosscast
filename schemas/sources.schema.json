@@ -4,7 +4,7 @@
       "additionalProperties": false,
       "properties": {
         "url": {
-          "description": "The page's address as the provider reported it.",
+          "description": "The page's address, or the one a provider's forwarding link leads to.",
           "minLength": 1,
           "title": "Url",
           "type": "string"

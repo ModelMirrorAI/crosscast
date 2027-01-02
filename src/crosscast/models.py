@@ -149,7 +149,10 @@ class Forecast(Record):
 class Source(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    url: str = Field(min_length=1, description="The page's address as the provider reported it.")
+    url: str = Field(
+        min_length=1,
+        description="The page's address, or the one a provider's forwarding link leads to.",
+    )
     title: str | None = Field(default=None, description="The page's title, when reported.")
     cited: bool = Field(description="True when the final answer cites the page.")
 
