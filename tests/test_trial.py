@@ -161,6 +161,9 @@ def test_an_ok_chat_forecast_writes_a_full_cell_outside_the_data_directory(
         "response": {"id": "resp-1"},
     }
     assert written.transcript_sha256 == hashlib.sha256(response).hexdigest()
+    # A request that cannot be written is noted and never costs the forecast.
+    odd: dict[Any, Any] = {("a", "b"): 1}
+    assert trial._plain(odd) == {"unwritable": "{('a', 'b'): 1}"}
     # The raw response is kept apart from the records, for object storage only.
     assert not list((tmp_path / "out").rglob(paths.RESPONSE_FILE))
 

@@ -34,6 +34,7 @@ def chat(forecaster: Forecaster, setup: Setup, prompt: str, ctx: Context) -> Rep
     if setup is Setup.NATIVE:
         request["tools"] = [{"type": "web_search"}]
         request["include"] = [SOURCES, RESULTS]
+    refused = False
     try:
         response = client.responses.create(timeout=CALL_TIMEOUT_SECONDS, **request)
     except sdk.BadRequestError:
@@ -42,10 +43,16 @@ def chat(forecaster: Forecaster, setup: Setup, prompt: str, ctx: Context) -> Rep
         # A model that does not offer the results is asked again without them,
         # so that an extra never costs the forecast.
         request["include"] = [SOURCES]
+        refused = True
         response = client.responses.create(timeout=CALL_TIMEOUT_SECONDS, **request)
     reply = read_chat(response.model_dump(mode="json"), forecaster.model)
     reply.request = request
-    reply.call = {**library("openai"), "request_ids": [request_id(response)]}
+    reply.call = {
+        **library("openai"),
+        "request_ids": [request_id(response)],
+        # True where the request with the search results was refused first.
+        "results_refused": refused,
+    }
     return reply
 
 
@@ -63,9 +70,10 @@ def read_chat(data: dict[str, Any], model: str) -> Reply:
                 if isinstance(query, str) and query not in reply.queries:
                     reply.queries.append(query)
             listed.extend((s["url"], None) for s in action.get("sources") or [] if s.get("url"))
-            listed.extend(
-                (r["url"], r.get("title")) for r in item.get("results") or [] if r.get("url")
-            )
+            for result in item.get("results") or []:
+                if isinstance(result, dict) and isinstance(result.get("url"), str):
+                    title = result.get("title")
+                    listed.append((result["url"], title if isinstance(title, str) else None))
             if action.get("type") == "open_page" and action.get("url"):
                 listed.append((action["url"], None))
         elif kind == "reasoning":

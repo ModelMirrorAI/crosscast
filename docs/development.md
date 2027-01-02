@@ -119,11 +119,12 @@ response repeats these, and a later question to a provider about one call
 needs them.
 
 Two requests ask for more than an answer. OpenAI is asked for what each
-search returned, which gives every listed page a title; a model that does not
-offer it is asked again without. Gemini names each page by a forwarding link
+search returned, which gives a title to each page a search returned; a model
+that does not offer it is asked again without. Gemini names each page by a forwarding link
 on Google's own host, so a trial asks that host where each link leads and
 records the page's own address, without opening the page. A link that gives
-no address stays as it is.
+no address stays as it is, and the pass stops at a time budget, so it can
+lengthen a Gemini cell's recorded time by at most that.
 
 **Cost.** OpenRouter and FutureSearch report what each call cost, and that
 figure is recorded as it stands. Anthropic, OpenAI and Google report token and

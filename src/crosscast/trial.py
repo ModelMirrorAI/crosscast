@@ -165,7 +165,10 @@ def _plain(value: dict[str, Any]) -> dict[str, Any]:
     A request is recorded for reference, so a value in it that cannot be
     written never costs the forecast it was sent for.
     """
-    plain: dict[str, Any] = json.loads(json.dumps(value, default=str))
+    try:
+        plain: dict[str, Any] = json.loads(json.dumps(value, default=str))
+    except (TypeError, ValueError):
+        return {"unwritable": repr(value)}
     return plain
 
 

@@ -173,7 +173,9 @@ def test_anthropic_sends_a_paused_turn_back_and_asks_for_the_native_tools(
     @contextmanager
     def stream(**request: Any) -> Any:
         requests.append(request)
-        yield SimpleNamespace(get_final_message=lambda: Dumped(next(turns)))
+        yield SimpleNamespace(
+            get_final_message=lambda: Dumped(next(turns)), request_id=f"req-{len(requests)}"
+        )
 
     client = SimpleNamespace(messages=SimpleNamespace(stream=stream))
     monkeypatch.setattr(signin, "anthropic_client", lambda env, http: client)
@@ -189,7 +191,7 @@ def test_anthropic_sends_a_paused_turn_back_and_asks_for_the_native_tools(
     assert reply.request["messages"] == [{"role": "user", "content": "the prompt"}]
     assert reply.request["tools"] == requests[0]["tools"]
     assert reply.call["library"] == "anthropic"
-    assert reply.call["request_ids"] == [None, None]
+    assert reply.call["request_ids"] == ["req-1", "req-2"]
 
 
 # --- OpenAI -------------------------------------------------------------------
@@ -293,8 +295,9 @@ def test_openai_asks_again_without_the_results_a_model_does_not_offer(
         ["web_search_call.action.sources", "web_search_call.results"],
         ["web_search_call.action.sources"],
     ]
-    # The record shows the request that was answered.
+    # The record shows the request that was answered, and that one was refused.
     assert reply.request["include"] == ["web_search_call.action.sources"]
+    assert reply.call["results_refused"] is True
     assert reply.final_message == '{"probability": 0.6}'
 
 
@@ -318,8 +321,12 @@ def test_openai_reads_the_title_of_each_search_result() -> None:
         "type": "web_search_call",
         "action": {"type": "search", "query": "q"},
         "results": [
-            {"type": "text", "url": "https://b.example/2", "title": "B2", "snippet": "..."},
-            {"type": "text", "url": "https://b.example/3", "title": "B3", "snippet": "..."},
+            {"type": "text_result", "url": "https://b.example/2", "title": "B2", "snippet": "..."},
+            {"type": "text_result", "url": "https://b.example/3", "title": "B3", "snippet": "..."},
+            # Parts a reader cannot use are passed over and never fail the reply.
+            {"type": "image_result", "caption": "a chart"},
+            {"type": "text_result", "url": "https://b.example/3", "title": 7},
+            "not a result",
         ],
     }
     reply = openai.read_chat(RESPONSE | {"output": [*RESPONSE["output"], searched]}, "m")
@@ -476,6 +483,10 @@ def test_google_names_a_page_by_the_address_its_forwarding_link_leads_to() -> No
         FORWARD + "odd",
         "https://elsewhere.example/grounding-api-redirect/one",
         "http://vertexaisearch.cloud.google.com/grounding-api-redirect/one",
+        "https://user:pw@vertexaisearch.cloud.google.com/grounding-api-redirect/one",
+        "https://vertexaisearch.cloud.google.com:8443/grounding-api-redirect/one",
+        " " + FORWARD + "one",
+        "https://[vertexaisearch",
     ]
     resolved = google.resolve(links, http)
     assert resolved == {
@@ -512,8 +523,31 @@ def test_google_leaves_a_link_that_cannot_be_reached() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("no route")
 
-    http = httpx.Client(transport=httpx.MockTransport(handler))
+    asked: list[str] = []
+
+    def counting(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        return handler(request)
+
+    http = httpx.Client(transport=httpx.MockTransport(counting))
     assert google.resolve([FORWARD + "one"], http) == {}
+    # A host that keeps failing is given up on, so a run is not held up by it.
+    assert google.resolve([FORWARD + str(n) for n in range(20)], http) == {}
+    assert len(asked) == 1 + google.MAX_FAILURES_RUNNING
+
+
+def test_google_stops_resolving_at_its_time_budget_and_survives_a_bad_answer() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/bad"):
+            return httpx.Response(302, headers={"location": "https://[bad"})
+        return httpx.Response(302, headers={"location": "https://c.example" + request.url.path})
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    ticks = iter(range(0, 10_000, 40))
+    links = [FORWARD + name for name in ("bad", "a", "b", "c", "d")]
+    resolved = google.resolve(links, http, lambda: float(next(ticks)))
+    # The clock reads 0, 40 and 80 inside the budget of 90 seconds, then 120.
+    assert list(resolved) == [FORWARD + "a"]
 
 
 # --- OpenRouter ---------------------------------------------------------------

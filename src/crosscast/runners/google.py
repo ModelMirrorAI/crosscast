@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -27,6 +29,9 @@ QUESTION_NAME = "forecast"
 # the link is not kept for ever, so the page's own address is read while it is.
 REDIRECT_HOST = "vertexaisearch.cloud.google.com"
 RESOLVE_TIMEOUT_SECONDS = 10.0
+# All of one reply's links together, so that an extra cannot hold up a run.
+RESOLVE_BUDGET_SECONDS = 90.0
+MAX_FAILURES_RUNNING = 3
 MAX_RESOLVED = 200
 _BLOCKED = {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"}
 
@@ -43,10 +48,16 @@ def chat(forecaster: Forecaster, setup: Setup, prompt: str, ctx: Context) -> Rep
         model=forecaster.model, contents=prompt, config=config
     )
     data = response.model_dump(mode="json", exclude_none=True)
-    resolved = resolve(_uris(data), ctx.http)
+    started = ctx.clock()
+    resolved = resolve(_uris(data), ctx.http, ctx.clock)
     reply = read_chat(data, forecaster.model, resolved)
     reply.request = {"model": forecaster.model, "contents": prompt, "config": dict(config)}
-    reply.call = {**library("google-genai"), "resolved_links": resolved}
+    reply.call = {
+        **library("google-genai"),
+        "resolved_links": resolved,
+        # Part of the cell's recorded time, and not time the model took.
+        "resolve_seconds": ctx.clock() - started,
+    }
     return reply
 
 
@@ -60,28 +71,62 @@ def _uris(data: dict[str, Any]) -> list[str]:
     return [page["uri"] for page in _chunks(data) if isinstance(page.get("uri"), str)]
 
 
-def resolve(uris: list[str], http: httpx.Client) -> dict[str, str]:
+def _forwards(uri: str) -> bool:
+    """Whether a link is a plain https address on Google's forwarding host."""
+    parts = urlsplit(uri)
+    return (
+        parts.scheme == "https"
+        and parts.hostname == REDIRECT_HOST
+        and parts.port in (None, 443)
+        and parts.username is None
+        and parts.password is None
+        and uri == uri.strip()
+    )
+
+
+def _target(uri: str, http: httpx.Client) -> str | None:
+    answer = http.head(uri, follow_redirects=False, timeout=RESOLVE_TIMEOUT_SECONDS)
+    if answer.status_code == 405:
+        # A host that answers only a full request is asked for one, and only
+        # its headers are read.
+        with http.stream(
+            "GET", uri, follow_redirects=False, timeout=RESOLVE_TIMEOUT_SECONDS
+        ) as full:
+            answer = full
+    target = answer.headers.get("location", "")
+    if answer.is_redirect and urlsplit(target).scheme in {"http", "https"}:
+        return str(target)
+    return None
+
+
+def resolve(
+    uris: list[str], http: httpx.Client, clock: Callable[[], float] = time.monotonic
+) -> dict[str, str]:
     """The address each forwarding link leads to, for the links that say.
 
     Only Google's own forwarding host is asked, and the page it names is never
     opened: the address is read from the answer and nothing is followed. A link
-    that does not answer with one is left as it is.
+    that does not answer with one is left as it is. The links come from a
+    model's response and the addresses are an extra, so nothing a link holds
+    or a host answers is allowed to cost the forecast: any failure leaves the
+    link as it is, and the whole pass stops at its time budget or once the
+    host has failed several times running.
     """
     resolved: dict[str, str] = {}
+    deadline = clock() + RESOLVE_BUDGET_SECONDS
+    failures = 0
     for uri in list(dict.fromkeys(uris))[:MAX_RESOLVED]:
-        parts = urlsplit(uri)
-        if parts.scheme != "https" or parts.hostname != REDIRECT_HOST:
-            continue
+        if failures >= MAX_FAILURES_RUNNING or clock() >= deadline:
+            break
         try:
-            answer = http.head(uri, follow_redirects=False, timeout=RESOLVE_TIMEOUT_SECONDS)
-            if answer.status_code == 405:
-                # A host that answers only a full request is asked for one.
-                answer = http.get(uri, follow_redirects=False, timeout=RESOLVE_TIMEOUT_SECONDS)
-        except (httpx.HTTPError, httpx.InvalidURL):
-            # A link that cannot be reached, or that names no address a client can read.
+            if not _forwards(uri):
+                continue
+            target = _target(uri, http)
+        except Exception:
+            failures += 1
             continue
-        target = answer.headers.get("location", "")
-        if answer.is_redirect and urlsplit(target).scheme in {"http", "https"}:
+        failures = 0
+        if target is not None:
             resolved[uri] = target
     return resolved
 
