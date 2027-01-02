@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -26,6 +27,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from crosscast import answer, ids, paths, serialize
+from crosscast import transcript as transcripts
 from crosscast.lineup import Forecaster, Kind, Provider
 from crosscast.models import Forecast, Question, Setup, Sources, Status, Usage
 from crosscast.runners import anthropic, futuresearch, google, openai, openrouter
@@ -69,6 +71,9 @@ class Capture(BaseModel):
     # The kinds of part the response held and how many of each, where the
     # runner counts them: it shows a kind of part the reader does not yet read.
     shape: dict[str, int] = Field(default_factory=dict)
+    # How many steps of each kind the transcript built from the response
+    # holds; empty where none could be built.
+    steps: dict[str, int] = Field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -170,6 +175,21 @@ def _plain(value: dict[str, Any]) -> dict[str, Any]:
     except (TypeError, ValueError):
         return {"unwritable": repr(value)}
     return plain
+
+
+def _transcribe(forecaster: Forecaster, stored: str, path: Path) -> dict[str, int]:
+    """Write the transcript of a stored call beside it, and count its steps.
+
+    The transcript is read from the stored text, so it holds what a later
+    reading of the same file would. It is an aid built after the forecast is
+    safe, and a response it cannot read leaves no transcript and no failure.
+    """
+    try:
+        built = transcripts.build(forecaster.provider, forecaster.kind, json.loads(stored))
+        serialize.write(path, built)
+    except Exception:
+        return {}
+    return dict(Counter(step.kind for step in built.steps))
 
 
 def run_cell(
@@ -292,6 +312,8 @@ def _run_cell(
         )
         response_file.parent.mkdir(parents=True, exist_ok=True)
         response_file.write_text(response, encoding="utf-8")
+        steps = _transcribe(forecaster, response, response_file.parent / paths.TRANSCRIPT_FILE)
+        capture = capture.model_copy(update={"steps": steps})
         serialize.write(cell / paths.USAGE_FILE, usage)
         serialize.write(
             cell / paths.SOURCES_FILE, Sources(queries=reply.queries, sources=reply.sources)
@@ -460,5 +482,15 @@ def report(cells: list[Cell]) -> str:
             f"{cell.forecast.question_id}: "
             + ", ".join(f"`{name}` {count}" for name, count in sorted(cell.capture.shape.items()))
             for cell in shaped
+        )
+    stepped = [cell for cell in cells if cell.capture.steps]
+    if stepped:
+        # The transcripts go to object storage only, so their outline is shown here.
+        lines.extend(["", "Transcript steps:", ""])
+        lines.extend(
+            f"- {cell.forecast.forecaster} / {cell.forecast.setup.value} / "
+            f"{cell.forecast.question_id}: "
+            + ", ".join(f"`{name}` {count}" for name, count in sorted(cell.capture.steps.items()))
+            for cell in stepped
         )
     return "\n".join(lines) + "\n"

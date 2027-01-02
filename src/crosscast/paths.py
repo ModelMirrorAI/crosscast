@@ -20,6 +20,7 @@ SOURCES_FILE = "sources.json"
 USAGE_FILE = "usage.json"
 CAPTURE_FILE = "capture.json"
 RESPONSE_FILE = "response.json"
+TRANSCRIPT_FILE = "transcript.json"
 
 FORECAST_PROMPT = "forecast.md"
 DECISION_STATE_PROMPT = "decision-state.md"

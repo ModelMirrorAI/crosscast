@@ -118,6 +118,17 @@ provider: the provider's request ids and the client library's version. No
 response repeats these, and a later question to a provider about one call
 needs them.
 
+Beside each stored response goes its transcript, `transcript.json`: the call
+as one ordered list of steps in the same shape for every provider (what was
+asked, then each thing the model thought, searched for, opened and wrote, then
+its answer). It is built from the stored request and response alone, so it
+adds nothing a provider did not report and can be built again at any time. A
+step says where a provider withheld something, and a part the builder does
+not read is kept as a step that names it. Gemini and the open-weight models
+do not say when a search happened relative to the prose, so their transcripts
+are marked as unordered. The report lists how many steps of each kind every
+transcript holds, since the transcripts themselves go to storage only.
+
 Two requests ask for more than an answer. OpenAI is asked for what each
 search returned, which gives a title to each page a search returned; a model
 that does not offer it is asked again without. Gemini names each page by a forwarding link

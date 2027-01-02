@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,7 @@ from crosscast.lineup import Forecaster, Provider
 from crosscast.models import Forecast, Question, Setup, Source, Sources, Status, Usage
 from crosscast.runners import futuresearch
 from crosscast.runners.base import CapReached, Context, Reply, SpendCap
+from crosscast.transcript import Transcript
 from crosscast.validate import validate
 from tests.conftest import REPO, make_question
 
@@ -58,7 +60,7 @@ def chat_reply(message: str = ANSWER) -> Reply:
     return Reply(
         model_version="m-1-20261201",
         raw={"id": "resp-1"},
-        request={"model": "m-1", "sent": TODAY},
+        request={"model": "m-1", "sent": TODAY, "input": "asked"},
         call={"request_ids": ["req-1"]},
         final_message=message,
         tokens={"input_tokens": 1_000_000, "output_tokens": 100_000},
@@ -146,6 +148,7 @@ def test_an_ok_chat_forecast_writes_a_full_cell_outside_the_data_directory(
         page_text=False,
         reasoning_summary=True,
         shape={"block:text": 1},
+        steps={"prompt": 1},
     )
     stored = (directory / paths.CAPTURE_FILE).read_text()
     assert trial.Capture.model_validate_json(stored).shape == {"block:text": 1}
@@ -156,7 +159,7 @@ def test_an_ok_chat_forecast_writes_a_full_cell_outside_the_data_directory(
     raw = paths.cell_dir(tmp_path / "raw", written.question_id, entry.id, Setup.NATIVE, ROUND)
     response = (raw / paths.RESPONSE_FILE).read_bytes()
     assert json.loads(response) == {
-        "request": {"model": "m-1", "sent": "2026-12-31"},
+        "request": {"model": "m-1", "sent": "2026-12-31", "input": "asked"},
         "call": {"request_ids": ["req-1"]},
         "response": {"id": "resp-1"},
     }
@@ -164,6 +167,10 @@ def test_an_ok_chat_forecast_writes_a_full_cell_outside_the_data_directory(
     # A request that cannot be written is noted and never costs the forecast.
     odd: dict[Any, Any] = {("a", "b"): 1}
     assert trial._plain(odd) == {"unwritable": "{('a', 'b'): 1}"}
+    # Its transcript is built from the stored text and kept beside it.
+    built = Transcript.model_validate_json((raw / paths.TRANSCRIPT_FILE).read_text())
+    assert cell.capture.steps == dict(Counter(step.kind for step in built.steps))
+    assert not list((tmp_path / "out").rglob(paths.TRANSCRIPT_FILE))
     # The raw response is kept apart from the records, for object storage only.
     assert not list((tmp_path / "out").rglob(paths.RESPONSE_FILE))
 
@@ -396,6 +403,8 @@ def test_the_report_shows_each_forecaster_and_every_failure(
     assert "- example-chat / native / q-second: failed, `no JSON answer" in text
     assert "Response parts:" in text
     assert "- example-chat / native / q-second: `block:text` 1" in text
+    assert "Transcript steps:" in text
+    assert "- example-chat / native / q-second: `prompt` 1" in text
 
 
 def test_cli_and_lineup_name_the_same_providers() -> None:

@@ -54,7 +54,8 @@ scored together.
 
 ## Outside git
 
-The normalized transcript of each forecast, the text of every cited page and
+The normalized transcript of each forecast (one ordered list of steps in the
+same shape for every provider, built from the raw response), the text of every cited page and
 the provider's raw response, with the request sent for it, are held in private
 object storage.
 `forecast.json` carries the transcript's SHA-256, so the committed record
