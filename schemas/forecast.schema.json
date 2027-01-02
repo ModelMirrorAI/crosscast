@@ -122,7 +122,7 @@
         }
       ],
       "default": null,
-      "description": "Hash of the transcript held in object storage, when one exists.",
+      "description": "Hash of the stored request and response the transcript is built from.",
       "title": "Transcript Sha256"
     }
   },

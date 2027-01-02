@@ -74,6 +74,8 @@ class Capture(BaseModel):
     # How many steps of each kind the transcript built from the response
     # holds; empty where none could be built.
     steps: dict[str, int] = Field(default_factory=dict)
+    # What each step of kind ``other`` names: a part the transcript does not read.
+    unread: list[str] = Field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -177,19 +179,25 @@ def _plain(value: dict[str, Any]) -> dict[str, Any]:
     return plain
 
 
-def _transcribe(forecaster: Forecaster, stored: str, path: Path) -> dict[str, int]:
-    """Write the transcript of a stored call beside it, and count its steps.
+def _transcribe(
+    forecaster: Forecaster, stored: str, directory: Path
+) -> tuple[dict[str, int], list[str]]:
+    """Write the transcript of a stored call beside it; count its steps and name the unread.
 
     The transcript is read from the stored text, so it holds what a later
-    reading of the same file would. It is an aid built after the forecast is
-    safe, and a response it cannot read leaves no transcript and no failure.
+    reading of the same file would. It is an aid built once the forecast is
+    written, and a response it cannot read leaves no transcript and no failure.
     """
+    path = directory / paths.TRANSCRIPT_FILE
     try:
         built = transcripts.build(forecaster.provider, forecaster.kind, json.loads(stored))
         serialize.write(path, built)
     except Exception:
-        return {}
-    return dict(Counter(step.kind for step in built.steps))
+        # Half a transcript is worse than none.
+        path.unlink(missing_ok=True)
+        return {}, []
+    unread = sorted({step.note or "" for step in built.steps if step.kind == "other"})
+    return dict(Counter(step.kind for step in built.steps)), unread
 
 
 def run_cell(
@@ -264,7 +272,7 @@ def _run_cell(
 
     cell = paths.cell_dir(out, question.question_id, forecaster.id, setup, round_id)
     usage = None
-    transcript = None
+    stored_hash = None
     basis: Literal["provider", "list-price", "none"] = "none"
     capture = Capture(
         detail=detail,
@@ -305,15 +313,13 @@ def _run_cell(
         response = serialize.dumps(
             {"request": _plain(reply.request), "call": _plain(reply.call), "response": reply.raw}
         )
-        transcript = hashlib.sha256(response.encode("utf-8")).hexdigest()
+        stored_hash = hashlib.sha256(response.encode("utf-8")).hexdigest()
         response_file = (
             paths.cell_dir(raw, question.question_id, forecaster.id, setup, round_id)
             / paths.RESPONSE_FILE
         )
         response_file.parent.mkdir(parents=True, exist_ok=True)
         response_file.write_text(response, encoding="utf-8")
-        steps = _transcribe(forecaster, response, response_file.parent / paths.TRANSCRIPT_FILE)
-        capture = capture.model_copy(update={"steps": steps})
         serialize.write(cell / paths.USAGE_FILE, usage)
         serialize.write(
             cell / paths.SOURCES_FILE, Sources(queries=reply.queries, sources=reply.sources)
@@ -336,10 +342,16 @@ def _run_cell(
         summary=parsed.summary if parsed else None,
         key_factors=parsed.key_factors if parsed else [],
         created_at=datetime.now(UTC),
-        transcript_sha256=transcript,
+        transcript_sha256=stored_hash,
     )
     serialize.write(cell / paths.FORECAST_FILE, forecast)
     serialize.write(cell / paths.CAPTURE_FILE, capture)
+    if reply is not None:
+        # Last, once the forecast and everything recorded about it is written.
+        steps, unread = _transcribe(forecaster, response, response_file.parent)
+        if steps:
+            capture = capture.model_copy(update={"steps": steps, "unread": unread})
+            serialize.write(cell / paths.CAPTURE_FILE, capture)
     return Cell(forecast=forecast, capture=capture, usage=usage)
 
 
@@ -491,6 +503,11 @@ def report(cells: list[Cell]) -> str:
             f"- {cell.forecast.forecaster} / {cell.forecast.setup.value} / "
             f"{cell.forecast.question_id}: "
             + ", ".join(f"`{name}` {count}" for name, count in sorted(cell.capture.steps.items()))
+            + (
+                " (not read: " + ", ".join(f"`{name}`" for name in cell.capture.unread) + ")"
+                if cell.capture.unread
+                else ""
+            )
             for cell in stepped
         )
     return "\n".join(lines) + "\n"

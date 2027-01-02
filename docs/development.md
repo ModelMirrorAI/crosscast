@@ -123,11 +123,12 @@ as one ordered list of steps in the same shape for every provider (what was
 asked, then each thing the model thought, searched for, opened and wrote, then
 its answer). It is built from the stored request and response alone, so it
 adds nothing a provider did not report and can be built again at any time. A
-step says where a provider withheld something, and a part the builder does
-not read is kept as a step that names it. Gemini and the open-weight models
+step says where a provider withheld something, and a part of the model's turn
+the builder does not read is kept as a step that names it. Gemini and the open-weight models
 do not say when a search happened relative to the prose, so their transcripts
 are marked as unordered. The report lists how many steps of each kind every
-transcript holds, since the transcripts themselves go to storage only.
+transcript holds and names the parts it did not read, since the transcripts
+themselves go to storage only.
 
 Two requests ask for more than an answer. OpenAI is asked for what each
 search returned, which gives a title to each page a search returned; a model

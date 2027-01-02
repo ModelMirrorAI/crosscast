@@ -136,7 +136,7 @@ class Forecast(Record):
     transcript_sha256: str | None = Field(
         default=None,
         pattern=r"^[0-9a-f]{64}$",
-        description="Hash of the transcript held in object storage, when one exists.",
+        description="Hash of the stored request and response the transcript is built from.",
     )
 
     @model_validator(mode="after")

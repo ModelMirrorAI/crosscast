@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 import pytest
 
-from crosscast import ids, paths, trial
+from crosscast import ids, paths, transcript, trial
 from crosscast.cli import main, trial_providers
 from crosscast.lineup import Forecaster, Provider
 from crosscast.models import Forecast, Question, Setup, Source, Sources, Status, Usage
@@ -405,6 +405,35 @@ def test_the_report_shows_each_forecaster_and_every_failure(
     assert "- example-chat / native / q-second: `block:text` 1" in text
     assert "Transcript steps:" in text
     assert "- example-chat / native / q-second: `prompt` 1" in text
+
+
+def test_a_transcript_that_cannot_be_built_leaves_the_forecast_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: Any) -> Any:
+        raise RuntimeError("no transcript")
+
+    monkeypatch.setitem(trial.CHAT, Provider.OPENAI, lambda *args: chat_reply())
+    monkeypatch.setattr(transcript, "build", broken)
+    cell, directory = cell_of(tmp_path, forecaster(), Setup.NATIVE)
+    assert cell.forecast.status is Status.OK and cell.forecast.probability == 0.3
+    assert cell.capture.steps == {} and cell.capture.unread == []
+    assert (
+        trial.Capture.model_validate_json((directory / paths.CAPTURE_FILE).read_text()).steps == {}
+    )
+    assert list((tmp_path / "raw").rglob(paths.RESPONSE_FILE))
+    assert not list((tmp_path / "raw").rglob(paths.TRANSCRIPT_FILE))
+
+
+def test_the_report_names_the_parts_a_transcript_did_not_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reply = chat_reply()
+    reply.raw = {"output": [{"type": "image_generation_call"}]}
+    monkeypatch.setitem(trial.CHAT, Provider.OPENAI, lambda *args: reply)
+    cell, _ = cell_of(tmp_path, forecaster(), Setup.NATIVE)
+    assert cell.capture.unread == ["image_generation_call"]
+    assert "`other` 1, `prompt` 1 (not read: `image_generation_call`)" in trial.report([cell])
 
 
 def test_cli_and_lineup_name_the_same_providers() -> None:

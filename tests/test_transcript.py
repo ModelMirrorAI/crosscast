@@ -174,3 +174,75 @@ def test_a_response_of_no_known_shape_is_an_empty_transcript_and_not_an_error() 
             assert build(provider, odd).steps == []
     assert build("openai", {}, "decision").steps == []
     assert build("futuresearch", {"response": {"result": 4}}, "service").steps == []
+
+
+def test_a_part_of_the_turn_that_is_not_read_is_named_and_never_dropped() -> None:
+    parts = [
+        {"executable_code": {"code": "1+1"}},
+        {"thought": True, "thought_signature": "abc"},
+        {"text": "The answer."},
+    ]
+    google = build(
+        "google",
+        {
+            "response": {
+                "candidates": [{"content": {"parts": parts}}],
+                "prompt_feedback": {"block_reason": "SAFETY"},
+            }
+        },
+    )
+    assert [(s.kind, s.note) for s in google.steps] == [
+        ("other", "executable_code"),
+        ("other", "thought, thought_signature"),
+        ("answer", None),
+        ("other", "blocked: SAFETY"),
+    ]
+
+    message = {
+        "role": "assistant",
+        "content": None,
+        "refusal": "I can't help with that.",
+        "tool_calls": [{"id": "call-1"}],
+        "reasoning_details": [],
+        "annotations": [{"type": "file", "url_citation": {"url": "https://d.example/x"}}],
+    }
+    routed = build("openrouter", {"response": {"choices": [{"message": message}]}})
+    assert [(s.kind, s.text, s.note) for s in routed.steps] == [
+        ("other", "I can't help with that.", "refusal"),
+        ("other", None, "tool_calls"),
+    ]
+    listed = {"role": "assistant", "content": [{"type": "text", "text": "x"}]}
+    parts_only = build("openrouter", {"response": {"choices": [{"message": listed}]}})
+    assert [(s.kind, s.note) for s in parts_only.steps] == [("other", "content")]
+
+    output = [
+        {"type": "web_search_call", "action": {"type": "screenshot"}},
+        {"type": "web_search_call"},
+        {"type": "message", "content": [{"type": "refusal", "refusal": "No."}]},
+    ]
+    refused = build("openai", {"response": {"output": output}})
+    assert [(s.kind, s.text, s.note) for s in refused.steps] == [
+        ("other", None, "web_search_call: screenshot"),
+        ("other", None, "web_search_call: null"),
+        # As the reader has it: a refusal is no answer text, and the step says why.
+        ("answer", "", "refusal: No."),
+    ]
+
+    turn = {
+        "content": [
+            {"type": "server_tool_use", "name": "web_search", "input": {"query": None}},
+            {
+                "type": "bash_code_execution_tool_result",
+                "content": {"stdout": "", "stderr": "boom", "return_code": 1},
+            },
+            {"type": "code_execution_tool_result", "content": {"error_code": "unavailable"}},
+            {"type": "code_execution_tool_result", "content": {"stdout": "4", "return_code": 0}},
+        ]
+    }
+    claude = build("anthropic", {"response": [turn]})
+    assert [(s.kind, s.text, s.note) for s in claude.steps] == [
+        ("other", '{"query": null}', "web_search input"),
+        ("output", None, "return code 1: boom"),
+        ("output", None, "failed: unavailable"),
+        ("output", "4", None),
+    ]
